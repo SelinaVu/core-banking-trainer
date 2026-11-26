@@ -8,9 +8,9 @@ Thư mục này lưu các bản đặc tả Markdown gọn, có cấu trúc đư
 |---|---|---|---|
 | `01-cif-accounts-statement.md` | CIF Cá nhân/DN, Tài khoản CASA/Tiết kiệm/Ký quỹ TF/Nostro, Sao kê | `docs/PRD.md` + Khảo sát Viet Victory | Chưa trích xuất |
 | `02-teller-credit-eod.md` | Giao dịch quầy, Hợp đồng vay, Tình trạng trả nợ, Instant EOD tính lãi | `docs/PRD.md` + Khảo sát Viet Victory | Chưa trích xuất |
-| `03-ttr-mt103.md` | Chuyển tiền quốc tế (`OTC1/OTC2/OTP1`), điện `MT103`/`MT199`, phí `SHA/OUR/BEN` | `docs/references/HDSD_CoreBanking_TTR.pdf` | Chưa trích xuất |
-| `04-import-collection.md` | Nhờ thu nhập khẩu (`D/P`, `D/A`), điện `MT410`/`MT412`/`MT400`/`MT202`, ngoại bảng | `docs/references/HDSD_CoreBanking_NhoThuNhapKhau.pdf` | Chưa trích xuất |
-| `05-import-lc-ucp600.md` | Phát hành/Tu chỉnh/Hủy/BCT/Quyết toán L/C (`MT700/707/734/740/756/202`), UCP 600 | `docs/references/HDSD_CoreBanking_ImportLC.pdf` | Chưa trích xuất |
+| [03-ttr-mt103.md](./03-ttr-mt103.md) | Chuyển tiền quốc tế (`OTC1/OTC2/OTS1/OTS2/OTP1`), điện `MT103`/`MT199`, phí `SHA/OUR/BEN` | `docs/references/HDSD_CoreBanking_TTR.pdf` | Hoàn thành |
+| [04-import-collection.md](./04-import-collection.md) | Nhờ thu nhập khẩu (`D/P`, `D/A`), điện `MT410`/`MT412`/`MT400`/`MT202`/`MT103`, ngoại bảng | `docs/references/HDSD_CoreBanking_NhoThuNhapKhau.pdf` | Hoàn thành |
+| [05-import-lc-ucp600.md](./05-import-lc-ucp600.md) | Phát hành/Tu chỉnh/Hủy/BCT/Quyết toán L/C (`MT700/707/734/740/747/756/202`), UCP 600 | `docs/references/HDSD_CoreBanking_ImportLC.pdf` | Hoàn thành |
 | `06-gl-and-3tier-rules.md` | Hệ thống tài khoản GL (Nội/Ngoại bảng), hạn mức duyệt 3 cấp L1/L2/L3 & Smart Diff | `docs/PRD.md` + `docs/architecture/` | Chưa trích xuất |
 
 ## Cấu trúc chuẩn cho mỗi file Spec
