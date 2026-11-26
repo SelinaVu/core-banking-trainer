@@ -1,0 +1,119 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" agent="Antigravity CoreBanking Architect" version="24.0.0" type="device">
+  <diagram id="CoreBankingArchitecture" name="Kiến trúc Next-Gen Core Banking Simulator">
+    <mxGraphModel dx="1600" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="1200" background="#F8F9FA" math="0" shadow="0">
+      <root>
+        <mxCell id="0" style="html=1;" />
+        <mxCell id="1" parent="0" style="html=1;" />
+        <mxCell id="title" parent="1" vertex="1" value="HỆ THỐNG MÔ PHỎNG CORE BANKING THẾ HỆ MỚI (NEXT-GEN CORE BANKING SIMULATOR)&#10;Kiến trúc Logic Đa Tầng Chuẩn Ngân Hàng Thương Mại - Phân hệ Tài trợ Thương mại &amp; Quản lý CIF" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#880E4F;strokeColor=#4A148C;fontColor=#FFFFFF;fontSize=15;fontStyle=1;fontFamily=Helvetica;align=center;shadow=1;arcSize=10;">
+          <mxGeometry x="40" y="25" width="1360" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="layer1_bg" parent="1" vertex="1" value="1. TẦNG VAI TRÒ &amp; NGƯỜI DÙNG (User Personas &amp; Roles)" style="whiteSpace=wrap;html=1;swimlane;startSize=30;horizontal=1;fillColor=#E1F5FE;strokeColor=#0288D1;fontColor=#01579B;fontSize=14;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;shadow=0;">
+          <mxGeometry x="40" y="105" width="1360" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="u1" parent="layer1_bg" vertex="1" value="SINH VIÊN: MAKER&#10;(Giao dịch viên / Chuyên viên QHKH)&#10;• Nhập liệu giao dịch, nạp kịch bản thực hành" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0288D1;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="30" y="40" width="400" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="u2" parent="layer1_bg" vertex="1" value="SINH VIÊN / GIẢNG VIÊN: CHECKER&#10;(Kiểm soát viên / Trưởng phòng tác nghiệp)&#10;• So sánh đối chiếu, Authorize phê duyệt hoặc Revert trả về" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0288D1;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="480" y="40" width="400" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="u3" parent="layer1_bg" vertex="1" value="GIẢNG VIÊN: SYSTEM ADMIN&#10;(Quản trị kịch bản &amp; Đào tạo)&#10;• Thiết lập tình huống bài tập, giám sát &amp; chấm điểm tự động" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0288D1;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="930" y="40" width="400" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="layer2_bg" parent="1" vertex="1" value="2. TẦNG ĐIỀU HƯỚNG THÔNG MINH &amp; TRẢI NGHIỆM ĐÀO TẠO (Smart UI/UX &amp; EdTech Layer)" style="whiteSpace=wrap;html=1;swimlane;startSize=30;horizontal=1;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontColor=#4A148C;fontSize=14;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;shadow=0;">
+          <mxGeometry x="40" y="225" width="1360" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="nav1" parent="layer2_bg" vertex="1" value="FASTPATH COMMAND CENTER&#10;• Phím tắt Ctrl+K / Mã lệnh nhanh (TF, LC, FT, DP)&#10;• Tìm kiếm màn hình &amp; mã điện SWIFT tức thời" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7B1FA2;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="30" y="42" width="300" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="nav2" parent="layer2_bg" vertex="1" value="BẢN ĐỒ QUY TRÌNH TRỰC QUAN&#10;• Interactive Workflow Pipeline&#10;• Theo dõi toàn bộ vòng đời L/C, Nhờ thu từ A-Z" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7B1FA2;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="365" y="42" width="300" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="nav3" parent="layer2_bg" vertex="1" value="KHÔNG GIAN LÀM VIỆC ĐA TAB&#10;• Multi-tab Workspace&#10;• Cho phép mở song song nhiều màn hình giao dịch" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7B1FA2;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="700" y="42" width="300" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="nav4" parent="layer2_bg" vertex="1" value="BỘ NẠP KỊCH BẢN THỰC HÀNH&#10;• Scenario &amp; Mock Data Loader&#10;• Tự động nạp sẵn dữ liệu tình huống bài tập mẫu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7B1FA2;fontSize=12;fontColor=#263238;shadow=1;arcSize=12;">
+          <mxGeometry x="1035" y="42" width="295" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="layer3_bg" parent="1" vertex="1" value="3. TẦNG PHÂN HỆ NGHIỆP VỤ CỐT LÕI (Core Banking Business Layer)" style="whiteSpace=wrap;html=1;swimlane;startSize=30;horizontal=1;fillColor=#E8F5E9;strokeColor=#2E7D32;fontColor=#1B5E20;fontSize=14;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;shadow=0;">
+          <mxGeometry x="40" y="350" width="1360" height="395" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_cif" parent="layer3_bg" vertex="1" value="PHÂN HỆ KHÁCH HÀNG &amp; TÀI KHOẢN (CIF &amp; Accounts)" style="whiteSpace=wrap;html=1;swimlane;startSize=26;horizontal=1;fillColor=#E0F2F1;strokeColor=#00796B;fontColor=#004D40;fontSize=12;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;">
+          <mxGeometry x="20" y="40" width="380" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="cif_retail" parent="sub_cif" vertex="1" value="1. KHÁCH HÀNG CÁ NHÂN (Retail CIF)&#10;• Định danh: CCCD/Hộ chiếu, eKYC, chữ ký 1 chủ tài khoản&#10;• TK Thanh toán (CASA), Tiết kiệm, Thấu chi&#10;• Phục vụ chuyển tiền kiều hối, du học (TTR - OTP1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#00796B;fontSize=11;align=left;spacingLeft=8;shadow=1;arcSize=10;">
+          <mxGeometry x="15" y="36" width="350" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="cif_corp" parent="sub_cif" vertex="1" value="2. KHÁCH HÀNG DOANH NGHIỆP (Corporate CIF)&#10;• Hồ sơ: ĐKKD, Mã số thuế, Đại diện pháp luật, KTT, UBO&#10;• TK Thanh toán Đa tệ (VND, USD, EUR...)&#10;• TÀI KHOẢN KÝ QUỸ CHUYÊN DÙNG (Deposit Account for TF)&#10;• Mở L/C, Nhờ thu, Chuyển tiền thương mại (OTC1/OTC2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFDE7;strokeColor=#FBC02D;fontSize=11;align=left;spacingLeft=8;shadow=1;arcSize=10;">
+          <mxGeometry x="15" y="152" width="350" height="175" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_tf" parent="layer3_bg" vertex="1" value="PHÂN HỆ TÀI TRỢ THƯƠNG MẠI (Trade Finance Hub - TRỌNG TÂM ĐỀ TÀI)" style="whiteSpace=wrap;html=1;swimlane;startSize=26;horizontal=1;fillColor=#FFF8E1;strokeColor=#FFA000;fontColor=#E65100;fontSize=12;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;">
+          <mxGeometry x="415" y="40" width="615" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="tf_lc" parent="sub_tf" vertex="1" value="TÍN DỤNG CHỨNG TỪ (Import L/C)&#10;• Phát hành L/C (ILCP, ILCD...) -&gt; Điện MT700, MT740&#10;• Ký quỹ mở L/C (Provision Transfers)&#10;• Tu chỉnh L/C (MT707/747), Hủy L/C xuất ngoại bảng&#10;• Xử lý BCT: Hợp lệ (5 ngày) / Bất hợp lệ (MT734)&#10;• Quyết toán thanh toán L/C -&gt; Điện MT756, MT202" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#FFA000;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="12" y="36" width="290" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="tf_col" parent="sub_tf" vertex="1" value="NHỜ THU NHẬP KHẨU (Inward Collection)&#10;• Đăng ký BCT nhờ thu DP/DA -&gt; Điện MT410, nhập ngoại bảng&#10;• Chấp nhận hối phiếu trả chậm (Accept DA) -&gt; Điện MT412&#10;• Tu chỉnh trị giá (nhập/xuất ngoại bảng), Hủy BCT&#10;• Thanh toán BCT: Trích nợ ký quỹ -&gt; Điện MT400, MT202" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#FFA000;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="312" y="36" width="290" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="tf_ttr" parent="sub_tf" vertex="1" value="CHUYỂN TIỀN QUỐC TẾ (TTR)&#10;• Khởi tạo lệnh: OTC1/2 (Doanh nghiệp), OTP1 (Cá nhân)&#10;• Soạn điện chuyển tiền khách hàng MT103 (Trường 50A, 59A)&#10;• Thu phí dịch vụ &amp; Điện phí TTCABLE (SHA, OUR, BEN)&#10;• Soạn điện tu chỉnh / tra soát tự do MT199" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#FFA000;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="12" y="186" width="290" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="tf_fx" parent="sub_tf" vertex="1" value="SÀN NGOẠI TỆ &amp; PHÍ DÙNG CHUNG&#10;• Mua/bán ngoại tệ giao ngay (Spot FX) thanh toán L/C, Nhờ thu&#10;• Mở &amp; Quản lý danh mục TK Ký quỹ TF (Deposit Account for TF)&#10;• Thu phí dịch vụ ký hậu vận đơn ILC.OTHER, IC.HANDLING&#10;• Tra cứu lịch sử &amp; điện tra soát chung MT499, MT799, MT999" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#FFA000;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="312" y="186" width="290" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_other" parent="layer3_bg" vertex="1" value="TÍN DỤNG &amp; VỐN (Credit &amp; Treasury)" style="whiteSpace=wrap;html=1;swimlane;startSize=26;horizontal=1;fillColor=#EDE7F6;strokeColor=#512DA8;fontColor=#311B92;fontSize=12;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;">
+          <mxGeometry x="1045" y="40" width="295" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="mod_credit" parent="sub_other" vertex="1" value="PHÂN HỆ TÍN DỤNG (Credit)&#10;• Quản lý Hạn mức &amp; Tài sản bảo đảm (Collateral)&#10;• Cấp hạn mức mở L/C cho doanh nghiệp&#10;• Hợp đồng vay tài trợ nhập khẩu &amp; Thu nợ" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#512DA8;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="12" y="36" width="270" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="mod_treasury" parent="sub_other" vertex="1" value="PHÂN HỆ NGUỒN VỐN (Treasury)&#10;• Quản lý Tài khoản Nostro/Vostro ngân hàng đại lý&#10;• Cân đối thanh khoản &amp; vị thế ngoại tệ (FX Position)&#10;• Hạch toán điều chuyển vốn quốc tế" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#512DA8;fontSize=11;align=left;spacingLeft=6;shadow=1;arcSize=8;">
+          <mxGeometry x="12" y="186" width="270" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="layer4_bg" parent="1" vertex="1" value="4. TẦNG ĐỘNG CƠ XỬ LÝ &amp; QUY TẮC NGÂN HÀNG (Processing Engines &amp; Rules)" style="whiteSpace=wrap;html=1;swimlane;startSize=30;horizontal=1;fillColor=#FFF3E0;strokeColor=#E65100;fontColor=#BF360C;fontSize=14;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;shadow=0;">
+          <mxGeometry x="40" y="760" width="1360" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="eng_wf" parent="layer4_bg" vertex="1" value="ĐỘNG CƠ PHÊ DUYỆT 2 BƯỚC&#10;• Maker - Checker State Machine&#10;• Trạng thái: UNA (Chưa duyệt) -&gt; AUT (Đã duyệt) / REV (Trả về sửa)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E65100;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="30" y="42" width="300" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="eng_rule" parent="layer4_bg" vertex="1" value="ĐỘNG CƠ KIỂM SOÁT QUY TẮC&#10;• Tuân thủ chuẩn UCP 600, ISBP, Incoterms&#10;• Kiểm tra dung sai số tiền, ngày hết hạn L/C, hạn vận đơn B/L" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E65100;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="365" y="42" width="300" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="eng_acc" parent="layer4_bg" vertex="1" value="ĐỘNG CƠ KẾ TOÁN SỔ CÁI (GL Engine)&#10;• Hạch toán Kép tự động:&#10;  - Nội bảng: Trích nợ TK KH / Ký quỹ, ghi có Nostro&#10;  - Ngoại bảng: Nhập/Xuất cam kết L/C &amp; BCT nhờ thu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E65100;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="700" y="42" width="300" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="eng_fee" parent="layer4_bg" vertex="1" value="ĐỘNG CƠ BIỂU PHÍ &amp; THUẾ (Fee Engine)&#10;• Tự động tính phí dịch vụ, điện phí TTCABLE&#10;• Phân bổ phí theo tháng (Amortization), tính thuế VAT 10%" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E65100;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="1035" y="42" width="295" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="layer5_bg" parent="1" vertex="1" value="5. TẦNG CỔNG TÍCH HỢP, DỊCH VỤ LIÊN KẾT &amp; XUẤT DỮ LIỆU (Gateways &amp; Integration)" style="whiteSpace=wrap;html=1;swimlane;startSize=30;horizontal=1;fillColor=#FCE4EC;strokeColor=#C2185B;fontColor=#880E4F;fontSize=14;fontFamily=Helvetica;fontStyle=1;rounded=1;arcSize=8;shadow=0;">
+          <mxGeometry x="40" y="890" width="1360" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="gw_swift" parent="layer5_bg" vertex="1" value="CỔNG VIỄN THÔNG SWIFT&#10;• Chuẩn điện MT: MT103, MT700, MT707, MT410, MT400, MT202...&#10;• Chuẩn tương lai: ISO 20022 XML (pacs.008, pain, camt)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C2185B;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="30" y="42" width="300" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="gw_doc" parent="layer5_bg" vertex="1" value="BỘ SINH PHIẾU &amp; HÓA ĐƠN VAT&#10;• Phiếu hạch toán chuyển khoản, Phiếu thu/chi tiền mặt&#10;• Phiếu nhập/xuất cam kết ngoại bảng, Hóa đơn GTGT điện tử" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C2185B;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="365" y="42" width="300" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="gw_partner" parent="layer5_bg" vertex="1" value="CỔNG DỊCH VỤ LIÊN KẾT (Partner APIs)&#10;• Bancassurance: Thu hộ phí bảo hiểm hàng hóa khi mở L/C&#10;• Market Feed: Cập nhật tỷ giá ngoại tệ thực tế từ NHNN / Reuters" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFDE7;strokeColor=#FBC02D;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="700" y="42" width="300" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="gw_grade" parent="layer5_bg" vertex="1" value="HỆ THỐNG NHẬT KÝ &amp; CHẤM ĐIỂM (EdTech)&#10;• Audit Trail: Ghi vết toàn bộ hành động của sinh viên&#10;• Chấm điểm tự động: Tính đúng hạn, tỷ lệ nhập chuẩn theo UCP 600" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C2185B;fontSize=11.5;fontColor=#263238;shadow=1;arcSize=10;">
+          <mxGeometry x="1035" y="42" width="295" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="conn_1_2" parent="1" vertex="1" edge="1" source="layer1_bg" target="layer2_bg" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0288D1;strokeWidth=2.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="conn_2_3" parent="1" vertex="1" edge="1" source="layer2_bg" target="layer3_bg" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7B1FA2;strokeWidth=2.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="conn_3_4" parent="1" vertex="1" edge="1" source="layer3_bg" target="layer4_bg" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2E7D32;strokeWidth=2.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="conn_4_5" parent="1" vertex="1" edge="1" source="layer4_bg" target="layer5_bg" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E65100;strokeWidth=2.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
