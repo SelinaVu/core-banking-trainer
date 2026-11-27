@@ -45,3 +45,7 @@ Thumbs.db
 !.vscode/settings.json
 !.vscode/extensions.json
 .idea/
+
+# TypeScript / Next generated
+*.tsbuildinfo
+next-env.d.ts
