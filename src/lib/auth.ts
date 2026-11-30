@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
 import type { UserRole } from "@/types/banking";
+export { hashPassword, verifyPassword } from "./password";
 
 export const SESSION_COOKIE_NAME = "cbt_session";
 const DEV_FALLBACK_SESSION_SECRET = "core-banking-trainer-dev-secret-2026";
@@ -17,14 +18,6 @@ export function getSessionSecret(): string {
     );
   }
   return configured || DEV_FALLBACK_SESSION_SECRET;
-}
-
-export function hashPassword(password: string): string {
-  return crypto.createHash("sha256").update(`cbt_salt_v1:${password}`).digest("hex");
-}
-
-export function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash;
 }
 
 export function signSessionToken(userId: string): string {

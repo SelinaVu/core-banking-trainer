@@ -10,7 +10,7 @@ FROM node:20-alpine AS db-tools
 WORKDIR /opt/db-tools
 RUN apk add --no-cache openssl \
   && npm init -y >/dev/null 2>&1 \
-  && npm install --no-audit --no-fund prisma@6.16.0 tsx@4.19.4
+  && npm install --no-audit --no-fund prisma@6.16.0
 
 FROM node:20-alpine AS builder
 WORKDIR /app
@@ -24,6 +24,7 @@ RUN if [ "$DB_PROVIDER" = "postgresql" ]; then \
     else \
       DATABASE_URL="file:./dev.db" npx prisma generate; \
     fi \
+  && ./node_modules/.bin/esbuild prisma/seed.ts --bundle --platform=node --target=node20 --external:@prisma/client --outfile=prisma/seed.cjs \
   && mkdir -p public \
   && NEXT_TELEMETRY_DISABLED=1 npm run build
 
@@ -41,9 +42,8 @@ RUN apk add --no-cache openssl \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/src ./src
-COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
+COPY --from=builder --chown=nextjs:nodejs /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=builder --chown=nextjs:nodejs /app/prisma/seed.cjs ./prisma/seed.cjs
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=db-tools /opt/db-tools/node_modules /opt/db-tools/node_modules

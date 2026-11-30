@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { hashPassword } from "../src/lib/auth";
+import { hashPassword } from "../src/lib/password";
 import { generateTxRef } from "../src/lib/julian-id";
 import { buildCashDepositEntries, validateGlEntries } from "../src/engines/gl/gl-engine";
 import { evaluateEscalation } from "../src/engines/approval/approval-engine";
