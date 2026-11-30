@@ -308,6 +308,7 @@ export function AccountStatementPanel() {
         });
         setEodModalOpen(false);
         await refreshSession();
+        triggerRefresh();
       }
     } catch {
       setEodError("Lỗi kết nối máy chủ khi chạy Instant EOD.");

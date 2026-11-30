@@ -593,7 +593,7 @@ export function WorkstationShell() {
                   onClick={() => openTab("LAB-HUB")}
                   className="rounded bg-[#15489F] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0E326F]"
                 >
-                  {t("Nộp bài / Chấm điểm", "Submit / Grade")}
+                  {t("Về LAB-HUB nộp bài", "Go to LAB-HUB to Submit")}
                 </button>
                 <button
                   type="button"

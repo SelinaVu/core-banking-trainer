@@ -14,11 +14,14 @@ import {
   Flame,
   GraduationCap,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
   Target,
+  Trash2,
+  X,
   XCircle,
 } from "lucide-react";
 import { useWorkstation } from "@/components/workstation/WorkstationContext";
@@ -133,6 +136,7 @@ function DifficultyBadge({ level }: { level: string }) {
 export function ScenarioGradingPanel() {
   const { session, t, openTab, refreshTick, triggerRefresh, activeAttempt } = useWorkstation();
   const isStaff = session?.user.role !== "TELLER_L1";
+  const isAdmin = session?.user.role === "ADMIN";
 
   const [tab, setTab] = useState<LabTab>("SCENARIOS");
   const [scenarios, setScenarios] = useState<ScenarioItem[]>([]);
@@ -144,6 +148,29 @@ export function ScenarioGradingPanel() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Admin Create Scenario Modal State
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [newCode, setNewCode] = useState("SC-TT-002");
+  const [newModule, setNewModule] = useState<"TELLER" | "CREDIT" | "TTR" | "COLLECTION" | "IMPORT_LC">("TELLER");
+  const [newDifficulty, setNewDifficulty] = useState<"BASIC" | "INTERMEDIATE" | "ADVANCED">("BASIC");
+  const [newTitle, setNewTitle] = useState("");
+  const [newPromptVi, setNewPromptVi] = useState("");
+  const [newStepLabelVi, setNewStepLabelVi] = useState("Lập lệnh giao dịch tại quầy");
+  const [newScreenCode, setNewScreenCode] = useState("TT-DEP");
+  const [newFields, setNewFields] = useState<
+    Array<{
+      fieldPath: string;
+      labelVi: string;
+      expectedValue: string;
+      comparator: "EXACT" | "CASE_INSENSITIVE" | "CONTAINS" | "STARTS_WITH" | "NUMERIC_TOLERANCE" | "GTE" | "LTE";
+      weight: number;
+      errorCode: string;
+      hintVi: string;
+    }>
+  >([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -230,6 +257,93 @@ export function ScenarioGradingPanel() {
     }
   }
 
+  const MODULE_DEFAULTS: Record<
+    "TELLER" | "CREDIT" | "TTR" | "COLLECTION" | "IMPORT_LC",
+    { screenCode: string; labelVi: string }
+  > = {
+    TELLER: { screenCode: "TT-DEP", labelVi: "Lập lệnh giao dịch tại quầy" },
+    CREDIT: { screenCode: "CR-OPS", labelVi: "Khởi tạo & Giải ngân khoản vay" },
+    TTR: { screenCode: "TTR-IN", labelVi: "Chuyển tiền quốc tế TTR" },
+    COLLECTION: { screenCode: "COL-OPS", labelVi: "Xử lý Nhờ thu xuất/nhập khẩu" },
+    IMPORT_LC: { screenCode: "LC-ISS", labelVi: "Phát hành Thư tín dụng (MT700)" },
+  };
+
+  function handleNewModuleChange(mod: "TELLER" | "CREDIT" | "TTR" | "COLLECTION" | "IMPORT_LC") {
+    setNewModule(mod);
+    setNewScreenCode(MODULE_DEFAULTS[mod].screenCode);
+    setNewStepLabelVi(MODULE_DEFAULTS[mod].labelVi);
+  }
+
+  async function handleCreateScenario(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin || creating) return;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const payload = {
+        code: newCode.trim().toUpperCase(),
+        module: newModule,
+        difficulty: newDifficulty,
+        title: newTitle.trim(),
+        promptVi: newPromptVi.trim(),
+        expected: {
+          steps: [
+            {
+              stepKey: "STEP_1",
+              labelVi: newStepLabelVi.trim() || MODULE_DEFAULTS[newModule].labelVi,
+              labelEn: `${newModule} Step 1`,
+              screenCode: newScreenCode.trim() || MODULE_DEFAULTS[newModule].screenCode,
+              matchModule: newModule,
+              matchTxTypes: [],
+              requireAuthorized: true,
+            },
+          ],
+          fields: newFields
+            .filter((f) => f.fieldPath.trim() && f.expectedValue.trim())
+            .map((f, idx) => ({
+              fieldPath: f.fieldPath.trim(),
+              labelVi: f.labelVi.trim() || f.fieldPath.trim(),
+              labelEn: f.labelVi.trim() || f.fieldPath.trim(),
+              stepKey: "STEP_1",
+              expectedValue:
+                f.comparator === "NUMERIC_TOLERANCE" || f.comparator === "GTE" || f.comparator === "LTE"
+                  ? Number(f.expectedValue) || 0
+                  : f.expectedValue.trim(),
+              comparator: f.comparator,
+              weight: Number(f.weight) > 0 ? Number(f.weight) : 10,
+              errorCode: f.errorCode.trim() || `ERR_FIELD_${idx + 1}`,
+              hintVi: f.hintVi.trim() || "Kiểm tra lại giá trị trường này theo đề bài.",
+            })),
+        },
+      };
+
+      const res = await fetch("/api/scenarios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateError(data.error ?? "Không thể tạo kịch bản mới.");
+        return;
+      }
+      setCreateOpen(false);
+      setNewTitle("");
+      setNewPromptVi("");
+      setNewFields([]);
+      setFeedback({
+        type: "ok",
+        text: `Đã tạo kịch bản mới ${data.scenario.code}: ${data.scenario.title}.`,
+      });
+      setTab("SCENARIOS");
+      await loadData();
+    } catch {
+      setCreateError("Lỗi kết nối máy chủ khi tạo kịch bản.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   async function handleGradeAttempt(attemptId: string) {
     setBusyId(attemptId);
     setFeedback(null);
@@ -282,6 +396,19 @@ export function ScenarioGradingPanel() {
         </div>
 
         <div className="flex items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-[4px] bg-[#0E326F] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#15489F]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t("Tạo kịch bản mới", "Create Scenario")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void loadData()}
@@ -983,6 +1110,264 @@ export function ScenarioGradingPanel() {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Create Scenario Modal */}
+      {createOpen && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[8px] border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+              <div>
+                <h2 className="font-display text-sm font-bold text-[#031634]">
+                  {t("Tạo kịch bản thực hành mới (Admin)", "Create New Lab Scenario (Admin)")}
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  {t(
+                    "Kịch bản sẽ được lưu vào Kho Kịch bản của lớp học và sẵn sàng cho sinh viên thực hành.",
+                    "The scenario will be saved to the classroom Scenario Loader.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleCreateScenario(e)} className="space-y-3.5 p-5">
+              {createError && (
+                <div className="flex items-center gap-2 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#C5050C]">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{createError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    {t("Mã kịch bản *", "Scenario Code *")}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newCode}
+                    onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+                    placeholder="SC-TT-002"
+                    className="w-full rounded-[4px] border border-slate-300 px-2.5 py-1.5 font-mono text-xs focus:border-[#15489F] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    {t("Phân hệ (Module) *", "Module *")}
+                  </label>
+                  <select
+                    value={newModule}
+                    onChange={(e) =>
+                      handleNewModuleChange(
+                        e.target.value as "TELLER" | "CREDIT" | "TTR" | "COLLECTION" | "IMPORT_LC",
+                      )
+                    }
+                    className="w-full rounded-[4px] border border-slate-300 px-2.5 py-1.5 text-xs focus:border-[#15489F] focus:outline-none"
+                  >
+                    <option value="TELLER">TELLER (Quầy & Tiền gửi)</option>
+                    <option value="CREDIT">CREDIT (Tín dụng)</option>
+                    <option value="TTR">TTR (Chuyển tiền quốc tế)</option>
+                    <option value="COLLECTION">COLLECTION (Nhờ thu)</option>
+                    <option value="IMPORT_LC">IMPORT_LC (L/C Nhập khẩu)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    {t("Độ khó", "Difficulty")}
+                  </label>
+                  <select
+                    value={newDifficulty}
+                    onChange={(e) =>
+                      setNewDifficulty(e.target.value as "BASIC" | "INTERMEDIATE" | "ADVANCED")
+                    }
+                    className="w-full rounded-[4px] border border-slate-300 px-2.5 py-1.5 text-xs focus:border-[#15489F] focus:outline-none"
+                  >
+                    <option value="BASIC">Cơ bản (BASIC)</option>
+                    <option value="INTERMEDIATE">Trung cấp (INTERMEDIATE)</option>
+                    <option value="ADVANCED">Nâng cao (ADVANCED)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                  {t("Tiêu đề kịch bản * (tối thiểu 5 ký tự)", "Scenario Title *")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={5}
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="VD: Nộp tiền mặt VND tại quầy & Duyệt KSV"
+                  className="w-full rounded-[4px] border border-slate-300 px-2.5 py-1.5 text-xs focus:border-[#15489F] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                  {t("Đề bài / Yêu cầu nghiệp vụ * (tối thiểu 10 ký tự)", "Prompt / Business Case *")}
+                </label>
+                <textarea
+                  required
+                  minLength={10}
+                  rows={3}
+                  value={newPromptVi}
+                  onChange={(e) => setNewPromptVi(e.target.value)}
+                  placeholder="Mô tả chi tiết thông tin khách hàng, số tiền, loại tiền, chứng từ và yêu cầu hạch toán..."
+                  className="w-full rounded-[4px] border border-slate-300 px-2.5 py-1.5 text-xs focus:border-[#15489F] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 rounded-[5px] border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    {t("Bước 1 — Màn hình thực hiện", "Step 1 — Screen Code")}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newScreenCode}
+                    onChange={(e) => setNewScreenCode(e.target.value)}
+                    className="w-full rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-[#15489F] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    {t("Bước 1 — Mô tả bước", "Step 1 — Label")}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newStepLabelVi}
+                    onChange={(e) => setNewStepLabelVi(e.target.value)}
+                    className="w-full rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[#15489F] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Optional Expected Fields for Auto-Grading */}
+              <div className="space-y-2 rounded-[5px] border border-slate-200 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    {t("Tiêu chí chấm điểm trường dữ liệu (tùy chọn)", "Expected Fields (Optional)")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewFields((prev) => [
+                        ...prev,
+                        {
+                          fieldPath: "amountMinor",
+                          labelVi: "Số tiền giao dịch",
+                          expectedValue: "50000000",
+                          comparator: "NUMERIC_TOLERANCE",
+                          weight: 20,
+                          errorCode: "ERR_AMOUNT",
+                          hintVi: "Kiểm tra lại số tiền giao dịch theo đề bài.",
+                        },
+                      ])
+                    }
+                    className="flex items-center gap-1 rounded border border-[#15489F]/30 bg-[#15489F]/5 px-2 py-1 text-[11px] font-semibold text-[#15489F] hover:bg-[#15489F]/10"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {t("Thêm tiêu chí", "Add Field")}
+                  </button>
+                </div>
+
+                {newFields.map((field, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-12 items-center gap-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs"
+                  >
+                    <input
+                      type="text"
+                      value={field.fieldPath}
+                      onChange={(e) =>
+                        setNewFields((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, fieldPath: e.target.value } : item)),
+                        )
+                      }
+                      placeholder="fieldPath"
+                      className="col-span-3 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={field.labelVi}
+                      onChange={(e) =>
+                        setNewFields((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, labelVi: e.target.value } : item)),
+                        )
+                      }
+                      placeholder="Nhãn hiển thị"
+                      className="col-span-3 rounded border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={field.expectedValue}
+                      onChange={(e) =>
+                        setNewFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, expectedValue: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      placeholder="Giá trị chuẩn"
+                      className="col-span-3 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={field.weight}
+                      onChange={(e) =>
+                        setNewFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, weight: Number(e.target.value) || 10 } : item,
+                          ),
+                        )
+                      }
+                      title="Trọng số"
+                      className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewFields((prev) => prev.filter((_, i) => i !== idx))}
+                      className="col-span-1 flex justify-center text-slate-400 hover:text-[#C5050C]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {t("Hủy", "Cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="flex items-center gap-1.5 rounded-[4px] bg-[#0E326F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#15489F] disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {creating ? t("Đang lưu...", "Saving...") : t("Lưu kịch bản", "Save Scenario")}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

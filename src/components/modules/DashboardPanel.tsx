@@ -225,7 +225,7 @@ export function DashboardPanel() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label={t("Chờ KSV duyệt (L2)", "Pending KSV (L2)")}
-          value={data?.counts.pendingL2 ?? 0}
+          value={loading && !data ? "..." : (data?.counts.pendingL2 ?? 0)}
           sublabel={t("Trạng thái UNA / PENDING_L2", "Status UNA / PENDING_L2")}
           tone="amber"
           icon={<Clock className="h-3.5 w-3.5" />}
@@ -233,7 +233,7 @@ export function DashboardPanel() {
         />
         <KpiCard
           label={t("Chờ Giám đốc (L3)", "Pending Director (L3)")}
-          value={data?.counts.pendingL3 ?? 0}
+          value={loading && !data ? "..." : (data?.counts.pendingL3 ?? 0)}
           sublabel={t("Vượt hạn mức > 500M hoặc Miễn phí", "Over 500M limit or Waive fee")}
           tone="indigo"
           icon={<ShieldAlert className="h-3.5 w-3.5" />}
@@ -241,7 +241,7 @@ export function DashboardPanel() {
         />
         <KpiCard
           label={t("Trả về tra soát (REV)", "Reverted for Fix (REV)")}
-          value={data?.counts.reverted ?? 0}
+          value={loading && !data ? "..." : (data?.counts.reverted ?? 0)}
           sublabel={t("Cần Teller sửa lỗi & nộp v2", "Requires Teller fix & resubmit")}
           tone="crimson"
           icon={<AlertTriangle className="h-3.5 w-3.5" />}
@@ -249,7 +249,7 @@ export function DashboardPanel() {
         />
         <KpiCard
           label={t("Đã hạch toán (AUT)", "Authorized & Posted")}
-          value={data?.counts.authorized ?? 0}
+          value={loading && !data ? "..." : (data?.counts.authorized ?? 0)}
           sublabel={t("Đã ghi Sổ cái GL bất biến", "Posted to immutable GL")}
           tone="emerald"
           icon={<CheckCircle2 className="h-3.5 w-3.5" />}
