@@ -145,9 +145,11 @@ test("E2E-09 LAB-HUB loads scenarios, activates Active Scenario Bar, and switche
   await page.locator("aside nav").getByRole("button", { name: /LAB-HUB/ }).first().click();
   await expect(page.getByText("SC-TTR-001")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("SC-LC-001")).toBeVisible();
-  // Start SC-TTR-001 and verify Active Scenario Context Bar appears
+  // Start first scenario and verify Active Scenario Context Bar appears
   await page.getByRole("button", { name: /Bắt đầu thực hành|Mở màn hình làm bài|Start Scenario/i }).first().click();
-  await expect(page.getByRole("button", { name: /Nộp bài \/ Chấm điểm|Submit \/ Grade/i })).toBeVisible({
+  await expect(
+    page.getByRole("button", { name: /Nộp bài \/ Chấm điểm|Về LAB-HUB nộp bài|Submit \/ Grade/i }),
+  ).toBeVisible({
     timeout: 10_000,
   });
   expect(errors).toEqual([]);
@@ -166,5 +168,31 @@ test("E2E-10 QUEUE opens A4 Accounting Voucher print modal with 3-tier signature
   await expect(page.getByText("PHIẾU HẠCH TOÁN KẾ TOÁN")).toBeVisible();
   await expect(page.getByText("Giám đốc Chi nhánh (L3)")).toBeVisible();
   await page.keyboard.press("Escape");
+  expect(errors).toEqual([]);
+});
+
+test("E2E-11 CIF-ENQ Retail modal hides SWIFT/English fields and supports eKYC demo CCCD autofill + save", async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  await login(page);
+  await page.locator("aside nav").getByRole("button", { name: /CIF-ENQ/ }).first().click();
+  await page.getByRole("button", { name: /Mở CIF mới|New CIF/i }).click();
+
+  // Retail mode is default: SWIFT/English/shortName fields must NOT be visible
+  await expect(page.getByText("Tên viết tắt (không dấu, max 35)")).toHaveCount(0);
+  await expect(page.getByText("Tên tiếng Anh (SWIFT :50:)")).toHaveCount(0);
+  await expect(page.getByText("Địa chỉ tiếng Anh (SWIFT)")).toHaveCount(0);
+
+  // Required Retail fields + eKYC CCCD upload zone must be visible
+  await expect(page.getByText("Ngày tháng năm sinh *")).toBeVisible();
+  await expect(page.getByText("Email", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Thử CCCD mẫu/i })).toBeVisible();
+
+  // Click Demo CCCD autofill and submit to verify end-to-end Retail CIF creation
+  await page.getByRole("button", { name: /Thử CCCD mẫu/i }).click();
+  await expect(page.getByText(/Đã nạp dữ liệu CCCD mẫu/i)).toBeVisible();
+  await page.getByRole("button", { name: /Lưu & Kích hoạt CIF/i }).click();
+  await expect(page.getByText(/Đã mở hồ sơ CIF 1\d{6} \(RETAIL\)/)).toBeVisible({ timeout: 10_000 });
   expect(errors).toEqual([]);
 });

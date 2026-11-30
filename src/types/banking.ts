@@ -332,7 +332,7 @@ export type TxActionRequest = z.infer<typeof TxActionRequestSchema>;
 
 export const CreateCustomerSchema = z.object({
   customerType: z.enum(["RETAIL", "CORPORATE"]),
-  shortName: z.string().min(2).max(35),
+  shortName: z.string().max(35).optional().default(""),
   fullName: z.string().min(2).max(160),
   englishName: z.string().max(160).optional().default(""),
   docType: z.enum(["CCCD", "PASSPORT", "TAX_ID"]),

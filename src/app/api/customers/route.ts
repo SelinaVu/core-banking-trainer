@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma, withClassroomWriteLock } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
+import { stripVietnameseDiacritics } from "@/lib/cccd-ocr";
 import { CreateCustomerSchema } from "@/types/banking";
 
 export async function GET(req: Request) {
@@ -44,6 +45,7 @@ export async function GET(req: Request) {
       englishName: c.englishName,
       docType: c.docType,
       docId: c.docId,
+      dateOfBirth: c.dateOfBirth,
       address: c.address,
       englishAddress: c.englishAddress,
       phone: c.phone,
@@ -150,15 +152,31 @@ export async function POST(req: Request) {
       }
       const nextCifNo = String(maxNum + 1);
 
+      const derivedShortName = (
+        input.shortName.trim() || stripVietnameseDiacritics(input.fullName)
+      )
+        .toUpperCase()
+        .slice(0, 35);
+      const derivedEnglishName = (
+        input.englishName.trim() || stripVietnameseDiacritics(input.fullName)
+      )
+        .toUpperCase()
+        .slice(0, 160);
+      const derivedEnglishAddress = (
+        input.englishAddress.trim() || stripVietnameseDiacritics(input.address)
+      )
+        .toUpperCase()
+        .slice(0, 240);
+
       const created = await prisma.$transaction(async (tx) => {
         const customer = await tx.customer.create({
           data: {
             classroomId,
             cifNo: nextCifNo,
             customerType: input.customerType,
-            shortName: input.shortName.trim().toUpperCase(),
+            shortName: derivedShortName,
             fullName: input.fullName.trim(),
-            englishName: input.englishName.trim().toUpperCase() || input.shortName.trim().toUpperCase(),
+            englishName: derivedEnglishName,
             docType: input.docType,
             docId: docIdClean,
             issueDate: input.issueDate || session.classroom.businessDate,
@@ -166,7 +184,7 @@ export async function POST(req: Request) {
             dateOfBirth: input.dateOfBirth || null,
             nationality: input.nationality.toUpperCase(),
             address: input.address.trim(),
-            englishAddress: input.englishAddress.trim().toUpperCase() || input.address.trim().toUpperCase(),
+            englishAddress: derivedEnglishAddress,
             phone: input.phone.trim() || null,
             email: input.email.trim() || null,
             sector:

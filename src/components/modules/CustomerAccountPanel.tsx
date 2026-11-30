@@ -11,12 +11,21 @@ import {
   PenTool,
   Plus,
   RefreshCw,
+  ScanLine,
   Search,
+  Sparkles,
+  Trash2,
   Unlock,
+  Upload,
   User,
   X,
 } from "lucide-react";
 import { formatMoney } from "@/lib/money";
+import {
+  createDemoCccdSample,
+  extractCccdFromImageFile,
+  renderDemoCccdPreviewUrl,
+} from "@/lib/cccd-ocr";
 import { useWorkstation } from "@/components/workstation/WorkstationContext";
 
 interface CustomerRow {
@@ -28,9 +37,11 @@ interface CustomerRow {
   englishName: string | null;
   docType: string;
   docId: string;
+  dateOfBirth: string | null;
   address: string;
   englishAddress: string | null;
   phone: string | null;
+  email: string | null;
   legalRep: string | null;
   chiefAccountant: string | null;
   ubo: string | null;
@@ -80,21 +91,35 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // ---------------- CREATE CIF MODAL (CIF-IND / CIF-CORP + CIF-SIG) ----------------
+  // ---------------- CREATE CIF MODAL (CIF-IND / CIF-CORP + CIF-SIG + eKYC CCCD) ----------------
   const [cifModalOpen, setCifModalOpen] = useState(false);
-  const [cifType, setCifType] = useState<"CORPORATE" | "RETAIL">("CORPORATE");
+  const [cifType, setCifType] = useState<"CORPORATE" | "RETAIL">("RETAIL");
   const [cifFullName, setCifFullName] = useState("");
   const [cifShortName, setCifShortName] = useState("");
   const [cifEnglishName, setCifEnglishName] = useState("");
-  const [cifDocType, setCifDocType] = useState<"TAX_ID" | "CCCD" | "PASSPORT">("TAX_ID");
+  const [cifDocType, setCifDocType] = useState<"TAX_ID" | "CCCD" | "PASSPORT">("CCCD");
   const [cifDocId, setCifDocId] = useState("");
+  const [cifDateOfBirth, setCifDateOfBirth] = useState("");
   const [cifAddress, setCifAddress] = useState("");
   const [cifEnglishAddress, setCifEnglishAddress] = useState("");
   const [cifPhone, setCifPhone] = useState("");
+  const [cifEmail, setCifEmail] = useState("");
   const [cifLegalRep, setCifLegalRep] = useState("");
   const [cifChiefAcct, setCifChiefAcct] = useState("");
   const [cifUbo, setCifUbo] = useState("");
   const [savingCif, setSavingCif] = useState(false);
+
+  // eKYC CCCD Upload + QR/OCR state (Retail only)
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [cccdPreviewUrl, setCccdPreviewUrl] = useState<string | null>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<{
+    type: "info" | "ok" | "warn" | "err";
+    source?: "QR" | "OCR" | "DEMO";
+    text: string;
+  } | null>(null);
+  const [ekycFields, setEkycFields] = useState<Record<string, boolean>>({});
+  const [demoVariant, setDemoVariant] = useState<0 | 1>(0);
 
   // Signature pad canvas
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -182,6 +207,117 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
     setHasSignature(false);
   }
 
+  function clearCccdPreview() {
+    if (cccdPreviewUrl && cccdPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(cccdPreviewUrl);
+    }
+    setCccdPreviewUrl(null);
+    setOcrStatus(null);
+    setEkycFields({});
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
+
+  function handleApplyDemoCccd() {
+    const sample = createDemoCccdSample(demoVariant);
+    setDemoVariant(demoVariant === 0 ? 1 : 0);
+    if (cccdPreviewUrl && cccdPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(cccdPreviewUrl);
+    }
+    setCccdPreviewUrl(renderDemoCccdPreviewUrl(sample));
+    setCifDocType("CCCD");
+    setCifDocId(sample.docId);
+    setCifFullName(sample.fullName);
+    setCifDateOfBirth(sample.dateOfBirth);
+    setCifAddress(sample.address);
+    setCifPhone(sample.phone);
+    setCifEmail(sample.email);
+    setEkycFields({
+      docId: true,
+      fullName: true,
+      dateOfBirth: true,
+      address: true,
+      phone: true,
+      email: true,
+    });
+    setOcrStatus({
+      type: "ok",
+      source: "DEMO",
+      text: `Đã nạp dữ liệu ${sample.label} — vui lòng kiểm tra lại và bấm Lưu & Kích hoạt CIF.`,
+    });
+  }
+
+  async function handleCccdFileUpload(file: File | null | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setOcrStatus({ type: "err", text: "Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP) mặt trước CCCD." });
+      return;
+    }
+    if (cccdPreviewUrl && cccdPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(cccdPreviewUrl);
+    }
+    const preview = URL.createObjectURL(file);
+    setCccdPreviewUrl(preview);
+    setOcrBusy(true);
+    setEkycFields({});
+    setOcrStatus({ type: "info", text: "Đang đọc ảnh & quét mã QR trên CCCD..." });
+
+    try {
+      const res = await extractCccdFromImageFile(file, (msg) => {
+        setOcrStatus({ type: "info", text: msg });
+      });
+
+      const filled: Record<string, boolean> = {};
+      if (res.data.docId) {
+        setCifDocType("CCCD");
+        setCifDocId(res.data.docId);
+        filled.docId = true;
+      }
+      if (res.data.fullName) {
+        setCifFullName(res.data.fullName);
+        filled.fullName = true;
+      }
+      if (res.data.dateOfBirth) {
+        setCifDateOfBirth(res.data.dateOfBirth);
+        filled.dateOfBirth = true;
+      }
+      if (res.data.address) {
+        setCifAddress(res.data.address);
+        filled.address = true;
+      }
+      setEkycFields(filled);
+
+      const count = Object.keys(filled).length;
+      if (count === 0) {
+        setOcrStatus({
+          type: "warn",
+          source: res.source,
+          text: "Không nhận dạng được rõ các trường trên ảnh CCCD (ảnh mờ hoặc bị chói). Vui lòng thử ảnh rõ nét hơn hoặc nhập trực tiếp bên dưới.",
+        });
+      } else if (res.source === "QR") {
+        setOcrStatus({
+          type: "ok",
+          source: "QR",
+          text: `Đã tự động điền ${count}/4 trường từ mã QR CCCD gắn chip (độ chính xác cao). Vui lòng bổ sung SĐT/Email nếu cần.`,
+        });
+      } else {
+        setOcrStatus({
+          type: count >= 3 ? "ok" : "warn",
+          source: "OCR",
+          text: `Đã trích xuất ${count}/4 trường bằng OCR trình duyệt (${res.confidence}%). Vui lòng kiểm tra và chỉnh sửa lại dấu tiếng Việt trước khi lưu.`,
+        });
+      }
+    } catch (err) {
+      setOcrStatus({
+        type: "err",
+        text: err instanceof Error ? err.message : "Không thể xử lý ảnh CCCD. Vui lòng nhập thủ công.",
+      });
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+
   async function handleCreateCif(e: React.FormEvent) {
     e.preventDefault();
     setBanner(null);
@@ -189,22 +325,25 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
     try {
       const signatureDataUrl =
         hasSignature && canvasRef.current ? canvasRef.current.toDataURL("image/png") : "";
+      const isRetail = cifType === "RETAIL";
       const res = await fetch("/api/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerType: cifType,
           fullName: cifFullName,
-          shortName: cifShortName || cifFullName.slice(0, 30),
-          englishName: cifEnglishName,
+          shortName: isRetail ? "" : cifShortName,
+          englishName: isRetail ? "" : cifEnglishName,
           docType: cifDocType,
           docId: cifDocId,
+          dateOfBirth: isRetail ? cifDateOfBirth : "",
           address: cifAddress,
-          englishAddress: cifEnglishAddress,
+          englishAddress: isRetail ? "" : cifEnglishAddress,
           phone: cifPhone,
-          legalRep: cifType === "CORPORATE" ? cifLegalRep : "",
-          chiefAccountant: cifType === "CORPORATE" ? cifChiefAcct : "",
-          ubo: cifType === "CORPORATE" ? cifUbo : "",
+          email: cifEmail,
+          legalRep: !isRetail ? cifLegalRep : "",
+          chiefAccountant: !isRetail ? cifChiefAcct : "",
+          ubo: !isRetail ? cifUbo : "",
           signatureDataUrl,
         }),
       });
@@ -222,12 +361,15 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
       setCifShortName("");
       setCifEnglishName("");
       setCifDocId("");
+      setCifDateOfBirth("");
       setCifAddress("");
       setCifEnglishAddress("");
       setCifPhone("");
+      setCifEmail("");
       setCifLegalRep("");
       setCifChiefAcct("");
       setCifUbo("");
+      clearCccdPreview();
       setHasSignature(false);
       triggerRefresh();
     } finally {
@@ -407,12 +549,27 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
               </div>
 
               <div className="mt-3 space-y-1 text-xs text-slate-600">
+                {c.customerType === "CORPORATE" && (
+                  <div>
+                    <strong>SWIFT Name:</strong> <span className="font-mono">{c.englishName ?? c.shortName}</span>
+                  </div>
+                )}
                 <div>
-                  <strong>SWIFT Name:</strong> <span className="font-mono">{c.englishName ?? c.shortName}</span>
+                  <strong>{c.docType}:</strong> <span className="font-mono">{c.docId}</span>
+                  {c.customerType === "RETAIL" && c.dateOfBirth && (
+                    <>
+                      {" "}• <strong>Ngày sinh:</strong>{" "}
+                      <span className="font-mono">{c.dateOfBirth.split("-").reverse().join("/")}</span>
+                    </>
+                  )}
                 </div>
                 <div>
-                  <strong>{c.docType}:</strong> <span className="font-mono">{c.docId}</span> •{" "}
-                  <strong>Phone:</strong> {c.phone ?? "—"}
+                  <strong>SĐT:</strong> {c.phone ?? "—"}
+                  {c.email ? (
+                    <>
+                      {" "}• <strong>Email:</strong> {c.email}
+                    </>
+                  ) : null}
                 </div>
                 <div>
                   <strong>Địa chỉ:</strong> {c.address}
@@ -584,7 +741,7 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại khách hàng *</label>
                 <select
@@ -593,143 +750,380 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
                     const v = e.target.value as "CORPORATE" | "RETAIL";
                     setCifType(v);
                     setCifDocType(v === "CORPORATE" ? "TAX_ID" : "CCCD");
+                    if (v === "CORPORATE") clearCccdPreview();
                   }}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
                 >
-                  <option value="CORPORATE">CORPORATE — Doanh nghiệp (2XXXXXX)</option>
                   <option value="RETAIL">RETAIL — Cá nhân (1XXXXXX)</option>
+                  <option value="CORPORATE">CORPORATE — Doanh nghiệp (2XXXXXX)</option>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại & Số giấy tờ *</label>
+                <label className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                  <span>{cifType === "RETAIL" ? "CCCD / Hộ chiếu *" : "Loại & Số giấy tờ *"}</span>
+                  {ekycFields.docId && (
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-700">
+                      eKYC
+                    </span>
+                  )}
+                </label>
                 <div className="flex gap-1.5">
                   <select
                     value={cifDocType}
                     onChange={(e) => setCifDocType(e.target.value as "TAX_ID" | "CCCD" | "PASSPORT")}
                     className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs"
                   >
-                    <option value="TAX_ID">TAX_ID</option>
-                    <option value="CCCD">CCCD</option>
-                    <option value="PASSPORT">PASSPORT</option>
+                    {cifType === "RETAIL" ? (
+                      <>
+                        <option value="CCCD">CCCD</option>
+                        <option value="PASSPORT">PASSPORT</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="TAX_ID">TAX_ID</option>
+                        <option value="CCCD">CCCD</option>
+                        <option value="PASSPORT">PASSPORT</option>
+                      </>
+                    )}
                   </select>
                   <input
                     required
                     type="text"
                     value={cifDocId}
-                    onChange={(e) => setCifDocId(e.target.value)}
-                    placeholder={cifDocType === "CCCD" ? "12 chữ số" : "0312345678"}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    onChange={(e) => {
+                      setCifDocId(e.target.value);
+                      setEkycFields((prev) => ({ ...prev, docId: false }));
+                    }}
+                    placeholder={cifDocType === "CCCD" ? "12 chữ số (VD: 079098001234)" : "0312345678"}
+                    className={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+                      ekycFields.docId ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                    }`}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Họ tên / Tên pháp lý đầy đủ *</label>
-                <input
-                  required
-                  type="text"
-                  value={cifFullName}
-                  onChange={(e) => setCifFullName(e.target.value)}
-                  placeholder="CÔNG TY TNHH XNK ABC"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên viết tắt (không dấu, max 35) *</label>
-                <input
-                  required
-                  type="text"
-                  maxLength={35}
-                  value={cifShortName}
-                  onChange={(e) => setCifShortName(e.target.value.toUpperCase())}
-                  placeholder="ABC IMEX CO LTD"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
-                />
-              </div>
-            </div>
+            {cifType === "RETAIL" ? (
+              <>
+                {/* eKYC CCCD Upload + QR/OCR Zone */}
+                <div className="rounded-lg border border-dashed border-sky-300 bg-sky-50/50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0E326F] text-white">
+                        <ScanLine className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-[#0B1F3A]">
+                          Tải ảnh mặt trước CCCD để tự động trích xuất (QR + OCR)
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Xử lý 100% cục bộ trên trình duyệt — không gửi ảnh CCCD ra máy chủ bên ngoài.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={ocrBusy}
+                        onClick={handleApplyDemoCccd}
+                        className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-50 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3 w-3" /> Thử CCCD mẫu
+                      </button>
+                      <button
+                        type="button"
+                        disabled={ocrBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 rounded-md bg-[#15489F] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0E326F] disabled:opacity-50"
+                      >
+                        <Upload className="h-3 w-3" /> {ocrBusy ? "Đang quét..." : "Chọn ảnh CCCD"}
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => void handleCccdFileUpload(e.target.files?.[0])}
+                      />
+                    </div>
+                  </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên tiếng Anh (SWIFT :50:)</label>
-                <input
-                  type="text"
-                  value={cifEnglishName}
-                  onChange={(e) => setCifEnglishName(e.target.value.toUpperCase())}
-                  placeholder="ABC IMPORT EXPORT CO., LTD"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Điện thoại</label>
-                <input
-                  type="text"
-                  value={cifPhone}
-                  onChange={(e) => setCifPhone(e.target.value)}
-                  placeholder="0901234567"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-              </div>
-            </div>
+                  {(cccdPreviewUrl || ocrStatus) && (
+                    <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center">
+                      {cccdPreviewUrl && (
+                        <div className="relative shrink-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={cccdPreviewUrl}
+                            alt="CCCD Preview"
+                            className="h-20 w-32 rounded border border-slate-200 bg-white object-cover shadow-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={clearCccdPreview}
+                            title="Xóa ảnh CCCD"
+                            className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-white hover:bg-red-600"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                      {ocrStatus && (
+                        <div
+                          className={`flex-1 rounded-md border px-2.5 py-2 text-[11px] leading-relaxed ${
+                            ocrStatus.type === "ok"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : ocrStatus.type === "warn"
+                                ? "border-amber-200 bg-amber-50 text-amber-900"
+                                : ocrStatus.type === "err"
+                                  ? "border-red-200 bg-red-50 text-red-800"
+                                  : "border-sky-200 bg-white text-sky-900"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            {ocrBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                            {ocrStatus.source && (
+                              <span className="rounded bg-black/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase">
+                                {ocrStatus.source}
+                              </span>
+                            )}
+                            <span>{ocrStatus.text}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Địa chỉ liên hệ *</label>
-                <input
-                  required
-                  type="text"
-                  value={cifAddress}
-                  onChange={(e) => setCifAddress(e.target.value)}
-                  placeholder="19 Nguyễn Hữu Thọ, Q.7, TP.HCM"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Địa chỉ tiếng Anh (SWIFT)</label>
-                <input
-                  type="text"
-                  value={cifEnglishAddress}
-                  onChange={(e) => setCifEnglishAddress(e.target.value.toUpperCase())}
-                  placeholder="19 NGUYEN HUU THO, DIST 7, HCMC, VIETNAM"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
-                />
-              </div>
-            </div>
+                {/* Clean 6-Field Retail Form */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                      <span>Họ và tên đầy đủ *</span>
+                      {ekycFields.fullName && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-700">
+                          eKYC
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={cifFullName}
+                      onChange={(e) => {
+                        setCifFullName(e.target.value);
+                        setEkycFields((prev) => ({ ...prev, fullName: false }));
+                      }}
+                      placeholder="Nguyễn Văn An"
+                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                        ekycFields.fullName ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                      <span>Ngày tháng năm sinh *</span>
+                      {ekycFields.dateOfBirth && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-700">
+                          eKYC
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      required
+                      type="date"
+                      value={cifDateOfBirth}
+                      onChange={(e) => {
+                        setCifDateOfBirth(e.target.value);
+                        setEkycFields((prev) => ({ ...prev, dateOfBirth: false }));
+                      }}
+                      className={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+                        ekycFields.dateOfBirth ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                      }`}
+                    />
+                  </div>
+                </div>
 
-            {cifType === "CORPORATE" && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Điện thoại</label>
+                    <input
+                      type="tel"
+                      value={cifPhone}
+                      onChange={(e) => {
+                        setCifPhone(e.target.value);
+                        setEkycFields((prev) => ({ ...prev, phone: false }));
+                      }}
+                      placeholder="0901234567"
+                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                        ekycFields.phone ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Email</label>
+                    <input
+                      type="email"
+                      value={cifEmail}
+                      onChange={(e) => {
+                        setCifEmail(e.target.value);
+                        setEkycFields((prev) => ({ ...prev, email: false }));
+                      }}
+                      placeholder="khachhang@email.com"
+                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                        ekycFields.email ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                      }`}
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Đại diện pháp luật</label>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                    <span>Địa chỉ liên hệ / Thường trú *</span>
+                    {ekycFields.address && (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-700">
+                        eKYC
+                      </span>
+                    )}
+                  </label>
                   <input
+                    required
                     type="text"
-                    value={cifLegalRep}
-                    onChange={(e) => setCifLegalRep(e.target.value)}
-                    placeholder="Nguyễn Văn A - Giám đốc"
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    value={cifAddress}
+                    onChange={(e) => {
+                      setCifAddress(e.target.value);
+                      setEkycFields((prev) => ({ ...prev, address: false }));
+                    }}
+                    placeholder="23 Nguyễn Lương Bằng, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh"
+                    className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                      ekycFields.address ? "border-emerald-400 bg-emerald-50/40" : "border-slate-300"
+                    }`}
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Kế toán trưởng</label>
-                  <input
-                    type="text"
-                    value={cifChiefAcct}
-                    onChange={(e) => setCifChiefAcct(e.target.value)}
-                    placeholder="Trần Thị B"
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                  />
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên pháp lý đầy đủ *</label>
+                    <input
+                      required
+                      type="text"
+                      value={cifFullName}
+                      onChange={(e) => setCifFullName(e.target.value)}
+                      placeholder="CÔNG TY TNHH XNK ABC"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Tên viết tắt (không dấu, max 35) *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      maxLength={35}
+                      value={cifShortName}
+                      onChange={(e) => setCifShortName(e.target.value.toUpperCase())}
+                      placeholder="ABC IMEX CO LTD"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Chủ hưởng lợi (UBO)</label>
-                  <input
-                    type="text"
-                    value={cifUbo}
-                    onChange={(e) => setCifUbo(e.target.value)}
-                    placeholder="Nguyễn Văn A (60%)"
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                  />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Tên tiếng Anh (SWIFT :50:)
+                    </label>
+                    <input
+                      type="text"
+                      value={cifEnglishName}
+                      onChange={(e) => setCifEnglishName(e.target.value.toUpperCase())}
+                      placeholder="ABC IMPORT EXPORT CO., LTD"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Điện thoại &amp; Email</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={cifPhone}
+                        onChange={(e) => setCifPhone(e.target.value)}
+                        placeholder="02838123456"
+                        className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="email"
+                        value={cifEmail}
+                        onChange={(e) => setCifEmail(e.target.value)}
+                        placeholder="finance@abc.vn"
+                        className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Địa chỉ liên hệ *</label>
+                    <input
+                      required
+                      type="text"
+                      value={cifAddress}
+                      onChange={(e) => setCifAddress(e.target.value)}
+                      placeholder="19 Nguyễn Hữu Thọ, Q.7, TP.HCM"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Địa chỉ tiếng Anh (SWIFT)
+                    </label>
+                    <input
+                      type="text"
+                      value={cifEnglishAddress}
+                      onChange={(e) => setCifEnglishAddress(e.target.value.toUpperCase())}
+                      placeholder="19 NGUYEN HUU THO, DIST 7, HCMC, VIETNAM"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Đại diện pháp luật</label>
+                    <input
+                      type="text"
+                      value={cifLegalRep}
+                      onChange={(e) => setCifLegalRep(e.target.value)}
+                      placeholder="Nguyễn Văn A - Giám đốc"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Kế toán trưởng</label>
+                    <input
+                      type="text"
+                      value={cifChiefAcct}
+                      onChange={(e) => setCifChiefAcct(e.target.value)}
+                      placeholder="Trần Thị B"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Chủ hưởng lợi (UBO)</label>
+                    <input
+                      type="text"
+                      value={cifUbo}
+                      onChange={(e) => setCifUbo(e.target.value)}
+                      placeholder="Nguyễn Văn A (60%)"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
             {/* CIF-SIG Signature Pad */}
