@@ -1,7 +1,21 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Building2, RefreshCw, Search, User } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Ban,
+  Building2,
+  CheckCircle2,
+  Eraser,
+  Lock,
+  PenTool,
+  Plus,
+  RefreshCw,
+  Search,
+  Unlock,
+  User,
+  X,
+} from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { useWorkstation } from "@/components/workstation/WorkstationContext";
 
@@ -15,9 +29,12 @@ interface CustomerRow {
   docType: string;
   docId: string;
   address: string;
+  englishAddress: string | null;
   phone: string | null;
   legalRep: string | null;
+  chiefAccountant: string | null;
   ubo: string | null;
+  signatureDataUrl: string | null;
   status: string;
   accounts: Array<{
     id: string;
@@ -26,6 +43,7 @@ interface CustomerRow {
     currency: string;
     ledgerBalanceMinor: string;
     availableBalanceMinor: string;
+    status: string;
   }>;
 }
 
@@ -45,42 +63,236 @@ interface AccountRow {
 }
 
 export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "ACCOUNT" }) {
-  const { t, refreshTick } = useWorkstation();
+  const { session, t, refreshTick, triggerRefresh } = useWorkstation();
+  const canCreate =
+    session?.user.role === "TELLER_L1" ||
+    session?.user.role === "KSV_L2" ||
+    session?.user.role === "ADMIN";
+  const canApproveAccountAction =
+    session?.user.role === "KSV_L2" ||
+    session?.user.role === "DIRECTOR_L3" ||
+    session?.user.role === "ADMIN";
+
   const [query, setQuery] = useState("");
   const [accountTypeFilter, setAccountTypeFilter] = useState("ALL");
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // ---------------- CREATE CIF MODAL (CIF-IND / CIF-CORP + CIF-SIG) ----------------
+  const [cifModalOpen, setCifModalOpen] = useState(false);
+  const [cifType, setCifType] = useState<"CORPORATE" | "RETAIL">("CORPORATE");
+  const [cifFullName, setCifFullName] = useState("");
+  const [cifShortName, setCifShortName] = useState("");
+  const [cifEnglishName, setCifEnglishName] = useState("");
+  const [cifDocType, setCifDocType] = useState<"TAX_ID" | "CCCD" | "PASSPORT">("TAX_ID");
+  const [cifDocId, setCifDocId] = useState("");
+  const [cifAddress, setCifAddress] = useState("");
+  const [cifEnglishAddress, setCifEnglishAddress] = useState("");
+  const [cifPhone, setCifPhone] = useState("");
+  const [cifLegalRep, setCifLegalRep] = useState("");
+  const [cifChiefAcct, setCifChiefAcct] = useState("");
+  const [cifUbo, setCifUbo] = useState("");
+  const [savingCif, setSavingCif] = useState(false);
+
+  // Signature pad canvas
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const [hasSignature, setHasSignature] = useState(false);
+
+  // ---------------- CREATE ACCOUNT MODAL (ACC-OPEN / TF-DEP) ----------------
+  const [accModalOpen, setAccModalOpen] = useState(false);
+  const [accCustomerId, setAccCustomerId] = useState("");
+  const [accType, setAccType] = useState<"CASA" | "TF_DEPOSIT" | "SAVING">("TF_DEPOSIT");
+  const [accCurrency, setAccCurrency] = useState<"VND" | "USD" | "EUR" | "JPY">("USD");
+  const [accTitle, setAccTitle] = useState("");
+  const [savingAcc, setSavingAcc] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const custRes = await fetch(`/api/customers?q=${encodeURIComponent(initialMode === "CIF" ? query : "")}`, {
+        cache: "no-store",
+      });
+      if (custRes.ok) {
+        const d = await custRes.json();
+        const list = (d.customers ?? []) as CustomerRow[];
+        setCustomers(list);
+        if (list.length > 0) {
+          setAccCustomerId((prev) => prev || list[0].id);
+        }
+      }
+      if (initialMode === "ACCOUNT") {
+        const params = new URLSearchParams();
+        if (query) params.set("q", query);
+        if (accountTypeFilter !== "ALL") params.set("type", accountTypeFilter);
+        const accRes = await fetch(`/api/accounts?${params.toString()}`, { cache: "no-store" });
+        if (accRes.ok) {
+          const d = await accRes.json();
+          setAccounts((d.accounts ?? []) as AccountRow[]);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [initialMode, query, accountTypeFilter]);
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    if (initialMode === "CIF") {
-      fetch(`/api/customers?q=${encodeURIComponent(query)}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (!cancelled && d?.customers) setCustomers(d.customers);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-    } else {
-      const params = new URLSearchParams();
-      if (query) params.set("q", query);
-      if (accountTypeFilter !== "ALL") params.set("type", accountTypeFilter);
-      fetch(`/api/accounts?${params.toString()}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (!cancelled && d?.accounts) setAccounts(d.accounts);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
+    loadData();
+  }, [loadData, refreshTick]);
+
+  // Signature canvas handlers
+  function startDraw(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    drawingRef.current = true;
+    ctx.strokeStyle = "#0B1F3A";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+    setHasSignature(true);
+  }
+
+  function moveDraw(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+    ctx.stroke();
+  }
+
+  function endDraw() {
+    drawingRef.current = false;
+  }
+
+  function clearSignature() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasSignature(false);
+  }
+
+  async function handleCreateCif(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    setSavingCif(true);
+    try {
+      const signatureDataUrl =
+        hasSignature && canvasRef.current ? canvasRef.current.toDataURL("image/png") : "";
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerType: cifType,
+          fullName: cifFullName,
+          shortName: cifShortName || cifFullName.slice(0, 30),
+          englishName: cifEnglishName,
+          docType: cifDocType,
+          docId: cifDocId,
+          address: cifAddress,
+          englishAddress: cifEnglishAddress,
+          phone: cifPhone,
+          legalRep: cifType === "CORPORATE" ? cifLegalRep : "",
+          chiefAccountant: cifType === "CORPORATE" ? cifChiefAcct : "",
+          ubo: cifType === "CORPORATE" ? cifUbo : "",
+          signatureDataUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error ?? "Mở hồ sơ CIF thất bại." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text: `Đã mở hồ sơ CIF ${data.customer.cifNo} (${data.customer.customerType}) — ${data.customer.fullName}!`,
+      });
+      setCifModalOpen(false);
+      setCifFullName("");
+      setCifShortName("");
+      setCifEnglishName("");
+      setCifDocId("");
+      setCifAddress("");
+      setCifEnglishAddress("");
+      setCifPhone("");
+      setCifLegalRep("");
+      setCifChiefAcct("");
+      setCifUbo("");
+      setHasSignature(false);
+      triggerRefresh();
+    } finally {
+      setSavingCif(false);
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [initialMode, query, accountTypeFilter, refreshTick]);
+  }
+
+  async function handleCreateAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    setSavingAcc(true);
+    try {
+      const selectedCust = customers.find((c) => c.id === accCustomerId);
+      const fallbackTitle = selectedCust
+        ? `${accType === "TF_DEPOSIT" ? "KY QUY TF" : accType} ${accCurrency} - ${selectedCust.shortName}`
+        : `${accType} ${accCurrency}`;
+      const res = await fetch("/api/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId: accCustomerId,
+          accountType: accType,
+          currency: accCurrency,
+          accountTitle: accTitle.trim() || fallbackTitle,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error ?? "Mở tài khoản thất bại." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text: `Đã mở tài khoản ${data.account.accountType} ${data.account.accountNo} (${data.account.currency}) thành công!`,
+      });
+      setAccModalOpen(false);
+      setAccTitle("");
+      triggerRefresh();
+    } finally {
+      setSavingAcc(false);
+    }
+  }
+
+  async function handleAccountStatus(
+    accountId: string,
+    accountNo: string,
+    action: "BLOCK_DEBIT" | "BLOCK_ALL" | "UNBLOCK" | "CLOSE",
+  ) {
+    setBanner(null);
+    const res = await fetch(`/api/accounts/${accountId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, reason: `Thao tác ${action} trên ACC-ENQ` }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBanner({ type: "err", text: `${data.code ? `[${data.code}] ` : ""}${data.error ?? "Cập nhật thất bại."}` });
+      return;
+    }
+    setBanner({
+      type: "ok",
+      text: `Tài khoản ${accountNo} đã chuyển sang trạng thái ${data.account.status}.`,
+    });
+    triggerRefresh();
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
@@ -88,13 +300,13 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {initialMode === "CIF"
-              ? t("Tra cứu Hồ sơ Khách hàng (CIF Enquiry)", "Customer CIF Enquiry")
-              : t("Danh mục Tài khoản & Số dư (CASA / TF / Nostro)", "Account & Nostro Balances")}
+              ? t("Quản lý & Tra cứu Hồ sơ Khách hàng (CIF-IND / CIF-CORP / CIF-SIG)", "Customer CIF & Signature Management")
+              : t("Quản lý Tài khoản & Số dư (CASA / TF-DEP / Nostro)", "Account & TF Margin Management")}
           </h1>
           <p className="text-xs text-slate-500">
             Fastpath:{" "}
             <span className="font-mono font-semibold text-sky-700">
-              {initialMode === "CIF" ? "CIF-ENQ" : "ACC-ENQ"}
+              {initialMode === "CIF" ? "CIF-ENQ / CIF-IND / CIF-CORP" : "ACC-ENQ / ACC-OPEN / TF-DEP"}
             </span>
           </p>
         </div>
@@ -107,9 +319,10 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
             >
               <option value="ALL">{t("Tất cả loại TK", "All Types")}</option>
-              <option value="CASA">CASA</option>
-              <option value="TF_DEPOSIT">TF Deposit (Ký quỹ)</option>
-              <option value="NOSTRO">Nostro (NH Đại lý)</option>
+              <option value="CASA">CASA (101)</option>
+              <option value="TF_DEPOSIT">TF Deposit Ký quỹ (205)</option>
+              <option value="SAVING">Saving Tiết kiệm (201)</option>
+              <option value="NOSTRO">Nostro NH Đại lý (901)</option>
             </select>
           )}
           <div className="relative">
@@ -122,9 +335,53 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
               className="rounded-lg border border-slate-300 py-1.5 pr-3 pl-8 text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
             />
           </div>
+          {initialMode === "CIF" && canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                setBanner(null);
+                setCifModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-lg bg-[#0E326F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#15489F]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t("Mở CIF mới", "New CIF")}
+            </button>
+          )}
+          {initialMode === "ACCOUNT" && canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                setBanner(null);
+                setAccModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-lg bg-[#0E326F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#15489F]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t("Mở Tài khoản / TF-DEP", "Open Account / TF-DEP")}
+            </button>
+          )}
           {loading && <RefreshCw className="h-4 w-4 animate-spin text-slate-400" />}
         </div>
       </div>
+
+      {banner && (
+        <div
+          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+            banner.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {banner.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+            <span>{banner.text}</span>
+          </div>
+          <button type="button" onClick={() => setBanner(null)} className="opacity-60 hover:opacity-100">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {initialMode === "CIF" ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -162,10 +419,21 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
                 </div>
                 {c.legalRep && (
                   <div>
-                    <strong>ĐDPL:</strong> {c.legalRep} • <strong>UBO:</strong> {c.ubo}
+                    <strong>ĐDPL:</strong> {c.legalRep}
+                    {c.chiefAccountant ? ` • KTT: ${c.chiefAccountant}` : ""}
+                    {c.ubo ? ` • UBO: ${c.ubo}` : ""}
                   </div>
                 )}
               </div>
+
+              {c.signatureDataUrl && (
+                <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+                  <PenTool className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="text-[10px] font-semibold text-slate-500">Chữ ký mẫu (CIF-SIG):</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={c.signatureDataUrl} alt="Signature" className="h-8 max-w-[140px] object-contain" />
+                </div>
+              )}
 
               <div className="mt-3 border-t border-slate-100 pt-2.5">
                 <div className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
@@ -182,6 +450,11 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
                         <span className="ml-1.5 rounded bg-slate-200 px-1 font-mono text-[10px] text-slate-600">
                           {a.accountType}
                         </span>
+                        {a.status !== "ACTIVE" && (
+                          <span className="ml-1 rounded bg-red-100 px-1 font-mono text-[9px] font-bold text-red-700">
+                            {a.status}
+                          </span>
+                        )}
                       </div>
                       <span className="font-num font-bold text-slate-900">
                         {formatMoney(a.ledgerBalanceMinor, a.currency)}
@@ -202,9 +475,10 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
                 <th className="px-4 py-2.5">Loại / Sản phẩm</th>
                 <th className="px-4 py-2.5">Tên Tài khoản / Chủ TK</th>
                 <th className="px-4 py-2.5">CCY</th>
-                <th className="px-4 py-2.5 text-right">Số dư Ghi sổ (Ledger)</th>
-                <th className="px-4 py-2.5 text-right">Phong tỏa</th>
+                <th className="px-4 py-2.5 text-right">Ghi sổ (Ledger)</th>
                 <th className="px-4 py-2.5 text-right">Khả dụng (Available)</th>
+                <th className="px-4 py-2.5">Trạng thái</th>
+                <th className="px-4 py-2.5 text-right">Kiểm soát (Block/Close)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -227,22 +501,374 @@ export function CustomerAccountPanel({ initialMode }: { initialMode: "CIF" | "AC
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 font-mono font-semibold text-slate-700">
-                    {a.currency}
-                  </td>
+                  <td className="px-4 py-2.5 font-mono font-semibold text-slate-700">{a.currency}</td>
                   <td className="font-num px-4 py-2.5 text-right font-bold text-slate-900">
                     {formatMoney(a.ledgerBalanceMinor, a.currency, false)}
                   </td>
-                  <td className="font-num px-4 py-2.5 text-right text-slate-500">
-                    {formatMoney(a.blockedMinor, a.currency, false)}
-                  </td>
                   <td className="font-num px-4 py-2.5 text-right font-semibold text-emerald-700">
                     {formatMoney(a.availableBalanceMinor, a.currency, false)}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                        a.status === "ACTIVE"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : a.status === "CLOSED"
+                            ? "bg-slate-200 text-slate-600"
+                            : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {a.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {a.accountType !== "NOSTRO" && a.status !== "CLOSED" && (
+                      <div className="flex justify-end gap-1">
+                        {a.status === "ACTIVE" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAccountStatus(a.id, a.accountNo, "BLOCK_DEBIT")}
+                            title="Khóa ghi nợ (BLOCKED_DEBIT)"
+                            className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
+                          >
+                            <Lock className="h-3 w-3" /> Khóa Nợ
+                          </button>
+                        ) : (
+                          canApproveAccountAction && (
+                            <button
+                              type="button"
+                              onClick={() => handleAccountStatus(a.id, a.accountNo, "UNBLOCK")}
+                              title="Mở khóa tài khoản (KSV/L3)"
+                              className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 hover:bg-emerald-200"
+                            >
+                              <Unlock className="h-3 w-3" /> Mở khóa
+                            </button>
+                          )
+                        )}
+                        {canApproveAccountAction && (
+                          <button
+                            type="button"
+                            onClick={() => handleAccountStatus(a.id, a.accountNo, "CLOSE")}
+                            title="Đóng tài khoản (chỉ cho phép khi số dư = 0)"
+                            className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800 hover:bg-red-200"
+                          >
+                            <Ban className="h-3 w-3" /> Đóng TK
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* ==================== MODAL: MỞ CIF MỚI + CHỮ KÝ MẪU ==================== */}
+      {cifModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleCreateCif}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-3"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div>
+                <h2 className="text-sm font-bold text-[#0B1F3A]">Mở mới Hồ sơ Khách hàng (CIF-IND / CIF-CORP)</h2>
+                <p className="text-[11px] text-slate-500">
+                  Cá nhân tự sinh mã 1XXXXXX • Doanh nghiệp tự sinh mã 2XXXXXX • Chặn trùng CCCD/MST (CIF-002)
+                </p>
+              </div>
+              <button type="button" onClick={() => setCifModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại khách hàng *</label>
+                <select
+                  value={cifType}
+                  onChange={(e) => {
+                    const v = e.target.value as "CORPORATE" | "RETAIL";
+                    setCifType(v);
+                    setCifDocType(v === "CORPORATE" ? "TAX_ID" : "CCCD");
+                  }}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="CORPORATE">CORPORATE — Doanh nghiệp (2XXXXXX)</option>
+                  <option value="RETAIL">RETAIL — Cá nhân (1XXXXXX)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại & Số giấy tờ *</label>
+                <div className="flex gap-1.5">
+                  <select
+                    value={cifDocType}
+                    onChange={(e) => setCifDocType(e.target.value as "TAX_ID" | "CCCD" | "PASSPORT")}
+                    className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs"
+                  >
+                    <option value="TAX_ID">TAX_ID</option>
+                    <option value="CCCD">CCCD</option>
+                    <option value="PASSPORT">PASSPORT</option>
+                  </select>
+                  <input
+                    required
+                    type="text"
+                    value={cifDocId}
+                    onChange={(e) => setCifDocId(e.target.value)}
+                    placeholder={cifDocType === "CCCD" ? "12 chữ số" : "0312345678"}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Họ tên / Tên pháp lý đầy đủ *</label>
+                <input
+                  required
+                  type="text"
+                  value={cifFullName}
+                  onChange={(e) => setCifFullName(e.target.value)}
+                  placeholder="CÔNG TY TNHH XNK ABC"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên viết tắt (không dấu, max 35) *</label>
+                <input
+                  required
+                  type="text"
+                  maxLength={35}
+                  value={cifShortName}
+                  onChange={(e) => setCifShortName(e.target.value.toUpperCase())}
+                  placeholder="ABC IMEX CO LTD"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên tiếng Anh (SWIFT :50:)</label>
+                <input
+                  type="text"
+                  value={cifEnglishName}
+                  onChange={(e) => setCifEnglishName(e.target.value.toUpperCase())}
+                  placeholder="ABC IMPORT EXPORT CO., LTD"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Điện thoại</label>
+                <input
+                  type="text"
+                  value={cifPhone}
+                  onChange={(e) => setCifPhone(e.target.value)}
+                  placeholder="0901234567"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Địa chỉ liên hệ *</label>
+                <input
+                  required
+                  type="text"
+                  value={cifAddress}
+                  onChange={(e) => setCifAddress(e.target.value)}
+                  placeholder="19 Nguyễn Hữu Thọ, Q.7, TP.HCM"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Địa chỉ tiếng Anh (SWIFT)</label>
+                <input
+                  type="text"
+                  value={cifEnglishAddress}
+                  onChange={(e) => setCifEnglishAddress(e.target.value.toUpperCase())}
+                  placeholder="19 NGUYEN HUU THO, DIST 7, HCMC, VIETNAM"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            {cifType === "CORPORATE" && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Đại diện pháp luật</label>
+                  <input
+                    type="text"
+                    value={cifLegalRep}
+                    onChange={(e) => setCifLegalRep(e.target.value)}
+                    placeholder="Nguyễn Văn A - Giám đốc"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Kế toán trưởng</label>
+                  <input
+                    type="text"
+                    value={cifChiefAcct}
+                    onChange={(e) => setCifChiefAcct(e.target.value)}
+                    placeholder="Trần Thị B"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Chủ hưởng lợi (UBO)</label>
+                  <input
+                    type="text"
+                    value={cifUbo}
+                    onChange={(e) => setCifUbo(e.target.value)}
+                    placeholder="Nguyễn Văn A (60%)"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* CIF-SIG Signature Pad */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                  <PenTool className="h-3.5 w-3.5" /> Chữ ký mẫu (CIF-SIG — Ký bằng chuột/cảm ứng)
+                </span>
+                <button
+                  type="button"
+                  onClick={clearSignature}
+                  className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200 hover:bg-slate-100"
+                >
+                  <Eraser className="h-3 w-3" /> Xóa nét
+                </button>
+              </div>
+              <canvas
+                ref={canvasRef}
+                width={520}
+                height={90}
+                onPointerDown={startDraw}
+                onPointerMove={moveDraw}
+                onPointerUp={endDraw}
+                onPointerLeave={endDraw}
+                className="w-full cursor-crosshair rounded border border-dashed border-slate-300 bg-white touch-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setCifModalOpen(false)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={savingCif}
+                className="rounded-lg bg-[#0E326F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#15489F] disabled:opacity-50"
+              >
+                {savingCif ? "Đang lưu..." : "Lưu & Kích hoạt CIF"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: MỞ TÀI KHOẢN (CASA / TF-DEP / SAVING) ==================== */}
+      {accModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleCreateAccount}
+            className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-3"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div>
+                <h2 className="text-sm font-bold text-[#0B1F3A]">Mở Tài khoản Khách hàng (ACC-OPEN / TF-DEP)</h2>
+                <p className="text-[11px] text-slate-500">
+                  CASA: 101-CCY-... • Ký quỹ TF (TF-DEP): 205-CCY-... • Tiết kiệm: 201-CCY-...
+                </p>
+              </div>
+              <button type="button" onClick={() => setAccModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-600">Khách hàng (CIF) *</label>
+              <select
+                required
+                value={accCustomerId}
+                onChange={(e) => setAccCustomerId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.cifNo} — {c.fullName} ({c.customerType})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại tài khoản *</label>
+                <select
+                  value={accType}
+                  onChange={(e) => setAccType(e.target.value as "CASA" | "TF_DEPOSIT" | "SAVING")}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="CASA">CASA — Thanh toán (101 / GL 4211)</option>
+                  <option value="TF_DEPOSIT">TF-DEP — Ký quỹ TF (205 / GL 4271)</option>
+                  <option value="SAVING">SAVING — Tiết kiệm (201 / GL 4231)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Loại tiền tệ *</label>
+                <select
+                  value={accCurrency}
+                  onChange={(e) => setAccCurrency(e.target.value as "VND" | "USD" | "EUR" | "JPY")}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                >
+                  <option value="VND">VND</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                  <option value="JPY">JPY</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-600">Tên tài khoản (để trống sẽ tự sinh)</label>
+              <input
+                type="text"
+                value={accTitle}
+                onChange={(e) => setAccTitle(e.target.value)}
+                placeholder="VD: KY QUY TF USD - CONG TY ABC"
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAccModalOpen(false)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={savingAcc || !accCustomerId}
+                className="rounded-lg bg-[#0E326F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#15489F] disabled:opacity-50"
+              >
+                {savingAcc ? "Đang mở..." : "Mở Tài khoản"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

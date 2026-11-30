@@ -12,39 +12,47 @@ export async function GET(req: Request) {
   const ledgerType = searchParams.get("ledgerType")?.trim();
   const glCode = searchParams.get("glCode")?.trim();
 
-  const [chartOfAccounts, entries] = await Promise.all([
+  const whereClause = {
+    classroomId: session.classroom.id,
+    ...(ledgerType && ledgerType !== "ALL" ? { ledgerType } : {}),
+    ...(glCode ? { glCode } : {}),
+  };
+
+  const [chartOfAccounts, entries, groupedTotals] = await Promise.all([
     prisma.chartOfAccount.findMany({ orderBy: { glCode: "asc" } }),
     prisma.gLEntry.findMany({
-      where: {
-        classroomId: session.classroom.id,
-        ...(ledgerType && ledgerType !== "ALL" ? { ledgerType } : {}),
-        ...(glCode ? { glCode } : {}),
-      },
+      where: whereClause,
       include: {
         account: { select: { accountNo: true, accountTitle: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       take: 200,
     }),
+    prisma.gLEntry.groupBy({
+      by: ["ledgerType", "currency", "side"],
+      where: whereClause,
+      _sum: { amountMinor: true },
+    }),
   ]);
 
   const coaMap = new Map(chartOfAccounts.map((c) => [c.glCode, c]));
 
-  // Compute balance proof grouped by (ledgerType, currency)
+  // Compute balance proof across ALL matching classroom GL entries (unaffected by take: 200)
   const totalsMap = new Map<
     string,
     { ledgerType: string; currency: string; debitMinor: bigint; creditMinor: bigint }
   >();
-  for (const e of entries) {
-    const key = `${e.ledgerType}::${e.currency}`;
+  for (const g of groupedTotals) {
+    const key = `${g.ledgerType}::${g.currency}`;
     const item = totalsMap.get(key) ?? {
-      ledgerType: e.ledgerType,
-      currency: e.currency,
+      ledgerType: g.ledgerType,
+      currency: g.currency,
       debitMinor: 0n,
       creditMinor: 0n,
     };
-    if (e.side === "DEBIT") item.debitMinor += e.amountMinor;
-    else item.creditMinor += e.amountMinor;
+    const sumMinor = g._sum.amountMinor ?? 0n;
+    if (g.side === "DEBIT") item.debitMinor += sumMinor;
+    else item.creditMinor += sumMinor;
     totalsMap.set(key, item);
   }
 

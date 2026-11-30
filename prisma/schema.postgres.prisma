@@ -1,0 +1,389 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Classroom {
+  id                    String   @id @default(cuid())
+  code                  String   @unique
+  name                  String
+  branchCode            String   @default("VN0010001")
+  branchName            String   @default("CHI NHANH TAN BINH")
+  businessDate          String   @default("2026-11-26")
+  ksvApprovalLimitMinor BigInt   @default(500000000)
+  mode                  String   @default("training") // "training" | "exam"
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  users            User[]
+  customers        Customer[]
+  accounts         Account[]
+  fxRates          FxRate[]
+  transactions     Transaction[]
+  glEntries        GLEntry[]
+  swiftMessages    SwiftMessage[]
+  loanContracts    LoanContract[]
+  tradeFinanceDocs TradeFinanceDoc[]
+  eodRuns          EodRun[]
+  scenarios        Scenario[]
+  studentAttempts  StudentAttempt[]
+  auditLogs        AuditLog[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  role         String // "TELLER_L1" | "KSV_L2" | "DIRECTOR_L3" | "ADMIN"
+  classroomId  String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  classroom            Classroom           @relation(fields: [classroomId], references: [id])
+  createdTransactions  Transaction[]       @relation("TxCreator")
+  checkedTransactions  Transaction[]       @relation("TxChecker")
+  directedTransactions Transaction[]       @relation("TxDirector")
+  reviews              TransactionReview[]
+  studentAttempts      StudentAttempt[]
+  eodRuns              EodRun[]
+  auditLogs            AuditLog[]
+}
+
+model Scenario {
+  id           String   @id @default(cuid())
+  classroomId  String
+  code         String   @unique
+  module       String
+  difficulty   String   @default("BASIC")
+  title        String
+  businessDate String
+  promptVi     String
+  seedJson     String   @default("{}")
+  expectedJson String   @default("{}")
+  rubricJson   String   @default("{}")
+  createdAt    DateTime @default(now())
+
+  classroom Classroom        @relation(fields: [classroomId], references: [id])
+  attempts  StudentAttempt[]
+}
+
+model StudentAttempt {
+  id                String    @id @default(cuid())
+  classroomId       String
+  scenarioId        String
+  studentId         String
+  status            String    @default("IN_PROGRESS") // "IN_PROGRESS" | "SUBMITTED" | "GRADED"
+  score             Int       @default(0)
+  maxScore          Int       @default(100)
+  revertCount       Int       @default(0)
+  gradingDetailJson String    @default("{}")
+  startedAt         DateTime  @default(now())
+  submittedAt       DateTime?
+
+  classroom    Classroom     @relation(fields: [classroomId], references: [id])
+  scenario     Scenario      @relation(fields: [scenarioId], references: [id])
+  student      User          @relation(fields: [studentId], references: [id])
+  transactions Transaction[]
+}
+
+model Customer {
+  id               String   @id @default(cuid())
+  classroomId      String
+  cifNo            String
+  customerType     String // "RETAIL" | "CORPORATE"
+  shortName        String
+  fullName         String
+  englishName      String?
+  docType          String // "CCCD" | "PASSPORT" | "TAX_ID"
+  docId            String
+  issueDate        String?
+  issuePlace       String?
+  dateOfBirth      String?
+  nationality      String   @default("VN")
+  address          String
+  englishAddress   String?
+  phone            String?
+  email            String?
+  sector           String   @default("200-Individuals")
+  industry         String   @default("1000-General")
+  legalRep         String?
+  chiefAccountant  String?
+  ubo              String?
+  accountOfficer   String?
+  signatureDataUrl String?
+  status           String   @default("ACTIVE") // "PENDING_APPROVAL" | "ACTIVE" | "INACTIVE"
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  classroom        Classroom         @relation(fields: [classroomId], references: [id])
+  accounts         Account[]
+  loanContracts    LoanContract[]
+  tradeFinanceDocs TradeFinanceDoc[]
+
+  @@unique([classroomId, cifNo])
+  @@unique([classroomId, docId])
+}
+
+model Account {
+  id                 String   @id @default(cuid())
+  classroomId        String
+  accountNo          String
+  customerId         String?
+  accountType        String // "CASA" | "SAVING" | "TF_DEPOSIT" | "LOAN_WORKING" | "NOSTRO"
+  categoryCode       String   @default("1001")
+  productLine        String   @default("CURRENT.ACCOUNT")
+  currency           String   @default("VND")
+  accountTitle       String
+  shortTitle         String?
+  mnemonic           String?
+  bicCode            String? // Filled for NOSTRO accounts
+  ledgerBalanceMinor BigInt   @default(0)
+  blockedMinor       BigInt   @default(0)
+  interestRateBps    Int      @default(0)
+  status             String   @default("ACTIVE") // "PENDING_APPROVAL" | "ACTIVE" | "BLOCKED_DEBIT" | "BLOCKED_ALL" | "CLOSED"
+  openDate           String
+  closeDate          String?
+  metaJson           String   @default("{}")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  classroom     Classroom      @relation(fields: [classroomId], references: [id])
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  glEntries     GLEntry[]
+  loanContracts LoanContract[]
+
+  @@unique([classroomId, accountNo])
+}
+
+model ChartOfAccount {
+  id          String @id @default(cuid())
+  glCode      String @unique
+  alias       String @unique
+  nameVi      String
+  nameEn      String
+  ledgerType  String // "ON_BALANCE" | "OFF_BALANCE"
+  normalSide  String // "DEBIT" | "CREDIT"
+  category    String
+  description String @default("")
+}
+
+model FxRate {
+  id            String @id @default(cuid())
+  classroomId   String
+  currency      String
+  buyRateMinor  BigInt
+  sellRateMinor BigInt
+  midRateMinor  BigInt
+  effectiveDate String
+
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+
+  @@unique([classroomId, currency])
+}
+
+model Transaction {
+  id                    String    @id @default(cuid())
+  classroomId           String
+  txRef                 String
+  module                String // "TELLER" | "TRANSFER" | "CREDIT" | "TTR" | "COLLECTION" | "IMPORT_LC" | "EOD"
+  txType                String // "TT_DEP" | "TT_WDR" | "TT_TRF" | "OTC1" | "ILCP" ...
+  currency              String
+  amountMinor           BigInt
+  amountVndEquivMinor   BigInt
+  waiveCharges          Boolean   @default(false)
+  narrative             String
+  valueDate             String
+  status                String    @default("PENDING_L2") // "DRAFT" | "PENDING_L2" | "PENDING_L3" | "REVERTED" | "AUTHORIZED" | "REVERSED"
+  version               Int       @default(1)
+  payloadJson           String    @default("{}")
+  payloadHistoryJson    String    @default("[]")
+  glPreviewJson         String    @default("[]")
+  escalationReasonsJson String    @default("[]")
+  creatorId             String
+  checkerId             String?
+  directorId            String?
+  attemptId             String?
+  reversedOfId          String?
+  authorizedAt          DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  classroom     Classroom           @relation(fields: [classroomId], references: [id])
+  creator       User                @relation("TxCreator", fields: [creatorId], references: [id])
+  checker       User?               @relation("TxChecker", fields: [checkerId], references: [id])
+  director      User?               @relation("TxDirector", fields: [directorId], references: [id])
+  attempt       StudentAttempt?     @relation(fields: [attemptId], references: [id])
+  reviews       TransactionReview[]
+  glEntries     GLEntry[]
+  swiftMessages SwiftMessage[]
+
+  @@unique([classroomId, txRef])
+}
+
+model TransactionReview {
+  id                String   @id @default(cuid())
+  transactionId     String
+  version           Int
+  action            String // "SUBMIT" | "RESUBMIT" | "VERIFY_ESCALATE" | "AUTHORIZE" | "REVERT" | "REVERSE"
+  reviewerId        String
+  reviewerRole      String
+  comment           String   @default("")
+  discrepanciesJson String   @default("[]")
+  createdAt         DateTime @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  reviewer    User        @relation(fields: [reviewerId], references: [id])
+}
+
+model GLEntry {
+  id            String   @id @default(cuid())
+  classroomId   String
+  transactionId String
+  txRef         String
+  ledgerType    String // "ON_BALANCE" | "OFF_BALANCE"
+  side          String // "DEBIT" | "CREDIT"
+  glCode        String
+  accountId     String?
+  currency      String
+  amountMinor   BigInt
+  valueDate     String
+  postingDate   String
+  narrative     String
+  createdAt     DateTime @default(now())
+
+  classroom   Classroom   @relation(fields: [classroomId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  account     Account?    @relation(fields: [accountId], references: [id])
+
+  @@index([classroomId, accountId, valueDate])
+  @@index([classroomId, glCode, valueDate])
+}
+
+model SwiftMessage {
+  id            String   @id @default(cuid())
+  classroomId   String
+  transactionId String
+  mtType        String // "MT103" | "MT199" | "MT410" | "MT412" | "MT400" | "MT700" | "MT707" | "MT734" | "MT740" | "MT756" | "MT202"
+  senderBic     String
+  receiverBic   String
+  senderRef     String
+  relatedRef    String?
+  rawText       String
+  tagsJson      String   @default("{}")
+  status        String   @default("GENERATED")
+  createdAt     DateTime @default(now())
+
+  classroom   Classroom   @relation(fields: [classroomId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+}
+
+model LoanContract {
+  id                    String   @id @default(cuid())
+  classroomId           String
+  contractRef           String
+  customerId            String
+  workingAccountId      String
+  currency              String   @default("VND")
+  principalMinor        BigInt
+  outstandingMinor      BigInt
+  accruedIntMinor       BigInt   @default(0)
+  overduePrincipalMinor BigInt   @default(0)
+  penaltyIntMinor       BigInt   @default(0)
+  interestRateBps       Int
+  termMonths            Int
+  repaymentMethod       String   @default("EQUAL_PRINCIPAL")
+  loanGroup             Int      @default(1)
+  openDate              String
+  maturityDate          String
+  status                String   @default("ACTIVE")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  classroom      Classroom           @relation(fields: [classroomId], references: [id])
+  customer       Customer            @relation(fields: [customerId], references: [id])
+  workingAccount Account             @relation(fields: [workingAccountId], references: [id])
+  schedules      RepaymentSchedule[]
+
+  @@unique([classroomId, contractRef])
+}
+
+model RepaymentSchedule {
+  id                 String @id @default(cuid())
+  loanContractId     String
+  installmentNo      Int
+  dueDate            String
+  principalDueMinor  BigInt
+  interestDueMinor   BigInt
+  principalPaidMinor BigInt @default(0)
+  interestPaidMinor  BigInt @default(0)
+  daysPastDue        Int    @default(0)
+  status             String @default("UPCOMING") // "UPCOMING" | "DUE" | "OVERDUE" | "PAID"
+
+  loanContract LoanContract @relation(fields: [loanContractId], references: [id])
+
+  @@unique([loanContractId, installmentNo])
+}
+
+model TradeFinanceDoc {
+  id                   String   @id @default(cuid())
+  classroomId          String
+  docRef               String
+  docCategory          String // "TTR" | "COLLECTION_DP" | "COLLECTION_DA" | "IMPORT_LC"
+  subType              String
+  customerId           String
+  currency             String
+  amountMinor          BigInt
+  outstandingMinor     BigInt
+  provPercent          Int      @default(0)
+  issuingDate          String
+  expiryDate           String?
+  contingentExpiryDate String?
+  maturityDate         String?
+  amendmentNo          Int      @default(0)
+  status               String   @default("ACTIVE")
+  dataJson             String   @default("{}")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+  customer  Customer  @relation(fields: [customerId], references: [id])
+
+  @@unique([classroomId, docRef])
+}
+
+model EodRun {
+  id           String   @id @default(cuid())
+  classroomId  String
+  fromDate     String
+  toDate       String
+  durationMs   Int
+  summaryJson  String   @default("{}")
+  executedById String
+  createdAt    DateTime @default(now())
+
+  classroom  Classroom @relation(fields: [classroomId], references: [id])
+  executedBy User      @relation(fields: [executedById], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  classroomId String
+  userId      String?
+  actorRole   String
+  action      String
+  entityType  String
+  entityId    String
+  summary     String
+  diffJson    String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+  user      User?     @relation(fields: [userId], references: [id])
+
+  @@index([classroomId, createdAt])
+}

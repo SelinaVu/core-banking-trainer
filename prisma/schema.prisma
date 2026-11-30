@@ -148,6 +148,7 @@ model Account {
   status             String   @default("ACTIVE") // "PENDING_APPROVAL" | "ACTIVE" | "BLOCKED_DEBIT" | "BLOCKED_ALL" | "CLOSED"
   openDate           String
   closeDate          String?
+  metaJson           String   @default("{}")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

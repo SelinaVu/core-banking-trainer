@@ -4,6 +4,7 @@ import { generateTxRef } from "../src/lib/julian-id";
 import { buildCashDepositEntries, validateGlEntries } from "../src/engines/gl/gl-engine";
 import { evaluateEscalation } from "../src/engines/approval/approval-engine";
 import { serializeGlEntries } from "../src/types/banking";
+import { DEFAULT_LAB_SCENARIOS } from "../src/lib/default-scenarios";
 
 const prisma = new PrismaClient();
 
@@ -27,9 +28,10 @@ const CHART_OF_ACCOUNTS = [
   { glCode: "7113", alias: "GL_INC_LC_OPEN", nameVi: "Thu phí dịch vụ Thư tín dụng (L/C)", nameEn: "Import L/C Commission Income", ledgerType: "ON_BALANCE", normalSide: "CREDIT", category: "INCOME" },
   { glCode: "7119", alias: "GL_INC_CABLE", nameVi: "Thu điện phí SWIFT", nameEn: "SWIFT Cable Fee Income", ledgerType: "ON_BALANCE", normalSide: "CREDIT", category: "INCOME" },
   { glCode: "8010", alias: "GL_EXP_DEPOSIT_INT", nameVi: "Chi phí trả lãi tiền gửi", nameEn: "Deposit Interest Expense", ledgerType: "ON_BALANCE", normalSide: "DEBIT", category: "EXPENSE" },
-  // 4 Off-Balance GL Accounts (SPEC 06)
+  // 5 Off-Balance GL Accounts (SPEC 06 & NHNN Accounting Chart)
   { glCode: "9211", alias: "OB_LC_COMMIT_DR", nameVi: "Cam kết trong nghiệp vụ L/C nhập khẩu", nameEn: "Import L/C Contingent Commitment", ledgerType: "OFF_BALANCE", normalSide: "DEBIT", category: "CONTINGENT" },
   { glCode: "9221", alias: "OB_COLL_INWARD_DR", nameVi: "BCT nhờ thu nhập khẩu đang theo dõi", nameEn: "Inward Documentary Collection Memo", ledgerType: "OFF_BALANCE", normalSide: "DEBIT", category: "CONTINGENT" },
+  { glCode: "9410", alias: "OB_OVERDUE_INT_DR", nameVi: "Lãi cho vay và phí phải thu chưa thu được", nameEn: "Uncollected Overdue & Penalty Loan Interest", ledgerType: "OFF_BALANCE", normalSide: "DEBIT", category: "CONTINGENT" },
   { glCode: "9941", alias: "OB_COLLATERAL_DR", nameVi: "Tài sản bảo đảm của khách hàng", nameEn: "Customer Collateral Memo", ledgerType: "OFF_BALANCE", normalSide: "DEBIT", category: "CONTINGENT" },
   { glCode: "9999", alias: "OB_CONTRA_CR", nameVi: "Tài khoản đối ứng ngoại bảng", nameEn: "Off-Balance Contra Account", ledgerType: "OFF_BALANCE", normalSide: "CREDIT", category: "CONTINGENT" },
 ];
@@ -70,10 +72,10 @@ async function main() {
   // 3. 4 Demo Users across 3 Banking Tiers + Admin
   const demoPasswordHash = hashPassword("123456");
   const usersData = [
-    { username: "teller1", fullName: "Nguyễn Minh Thư (GDV - Lớp 1)", role: "TELLER_L1" },
-    { username: "ksv1", fullName: "Trần Quốc Bảo (KSV - Lớp 2)", role: "KSV_L2" },
-    { username: "giamdoc1", fullName: "Lê Hoàng Nam (Giám đốc CN - Lớp 3)", role: "DIRECTOR_L3" },
-    { username: "admin1", fullName: "TS. Phạm Đức Anh (Giảng viên / Admin)", role: "ADMIN" },
+    { username: "teller1", fullName: "Giao dịch viên (Lớp 1)", role: "TELLER_L1" },
+    { username: "ksv1", fullName: "Kiểm soát viên (Lớp 2)", role: "KSV_L2" },
+    { username: "giamdoc1", fullName: "Giám đốc Chi nhánh (Lớp 3)", role: "DIRECTOR_L3" },
+    { username: "admin1", fullName: "Giảng viên / Quản trị", role: "ADMIN" },
   ];
 
   const users: Record<string, { id: string; username: string; role: string }> = {};
@@ -290,6 +292,55 @@ async function main() {
     },
   });
 
+  // 7b. Seed 1 Sample Loan Contract + 12 Repayment Schedules (supports EOD-002 Overdue & Loan Group 1->2)
+  const sampleLoanRef = generateTxRef("LD", businessDate, 1);
+  const existingLoan = await prisma.loanContract.findUnique({
+    where: { classroomId_contractRef: { classroomId: classroom.id, contractRef: sampleLoanRef } },
+  });
+  if (!existingLoan) {
+    const principalMinor = 120_000_000n; // VND 120,000,000
+    const loan = await prisma.loanContract.create({
+      data: {
+        classroomId: classroom.id,
+        contractRef: sampleLoanRef,
+        customerId: corpCust.id,
+        workingAccountId: corpVndAcct.id,
+        currency: "VND",
+        principalMinor,
+        outstandingMinor: principalMinor,
+        accruedIntMinor: 0n,
+        overduePrincipalMinor: 0n,
+        penaltyIntMinor: 0n,
+        interestRateBps: 1000, // 10.00% / year
+        termMonths: 12,
+        repaymentMethod: "EQUAL_PRINCIPAL",
+        loanGroup: 1,
+        openDate: businessDate,
+        maturityDate: "2027-11-26",
+        status: "ACTIVE",
+      },
+    });
+
+    const baseDate = new Date(`${businessDate}T00:00:00Z`);
+    const monthlyPrincipal = 10_000_000n;
+    for (let i = 1; i <= 12; i++) {
+      const due = new Date(baseDate.getTime());
+      due.setUTCDate(due.getUTCDate() + i * 30);
+      const remainingBefore = principalMinor - monthlyPrincipal * BigInt(i - 1);
+      const estInterest = (remainingBefore * 1000n * 30n) / (10000n * 365n);
+      await prisma.repaymentSchedule.create({
+        data: {
+          loanContractId: loan.id,
+          installmentNo: i,
+          dueDate: due.toISOString().slice(0, 10),
+          principalDueMinor: monthlyPrincipal,
+          interestDueMinor: estInterest,
+          status: "UPCOMING",
+        },
+      });
+    }
+  }
+
   // 8. Seed 2 Pending Demo Transactions to demonstrate 3-Tier Queue (L2 limit vs L3 Escalation)
   const existingTxCount = await prisma.transaction.count({ where: { classroomId: classroom.id } });
   if (existingTxCount === 0) {
@@ -411,7 +462,7 @@ async function main() {
       },
     });
 
-    await prisma.auditLog.create({
+      await prisma.auditLog.create({
       data: {
         classroomId: classroom.id,
         userId: users["admin1"].id,
@@ -420,6 +471,33 @@ async function main() {
         entityType: "Classroom",
         entityId: classroom.id,
         summary: "Khởi tạo sandbox lớp TDT-2026-K26 với 22 mã GL, 4 TK Nostro, 2 CIF và 2 giao dịch mẫu.",
+      },
+    });
+  }
+
+  // 9. Seed 4 Canonical HDSD Lab Scenarios (SPEC 06 §4)
+  for (const sc of DEFAULT_LAB_SCENARIOS) {
+    await prisma.scenario.upsert({
+      where: { code: sc.code },
+      update: {
+        title: sc.title,
+        module: sc.module,
+        difficulty: sc.difficulty,
+        promptVi: sc.promptVi,
+        expectedJson: JSON.stringify(sc.expected),
+        rubricJson: JSON.stringify(sc.rubric),
+      },
+      create: {
+        classroomId: classroom.id,
+        code: sc.code,
+        module: sc.module,
+        difficulty: sc.difficulty,
+        title: sc.title,
+        businessDate,
+        promptVi: sc.promptVi,
+        seedJson: "{}",
+        expectedJson: JSON.stringify(sc.expected),
+        rubricJson: JSON.stringify(sc.rubric),
       },
     });
   }

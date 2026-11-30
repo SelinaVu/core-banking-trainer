@@ -1,0 +1,5 @@
+{
+  "name": "qa-tester",
+  "author": "Core Banking Trainer Team",
+  "description": "Agent kiểm thử hệ thống (QA) 6 tầng cho Core Banking Trainer: chạy kịch bản test, liệt kê lỗi, xuất báo cáo Markdown + JSON vào qa-reports/ và CHỜ DUYỆT trước khi sửa."
+}

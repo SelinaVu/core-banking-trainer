@@ -1,0 +1,12 @@
+{
+  "name": "version-scribe",
+  "displayName": "Version Scribe & Context Guard",
+  "version": "1.0.0",
+  "author": "Core Banking Trainer Team",
+  "description": "Tự động ghi nhận các điểm cải biến chính từ công việc của các agent khác để cập nhật VERSION_LOG.md & PRODUCT_ROADMAP.md, đồng thời cảnh báo /compact cho mọi cuộc hội thoại trong Core Banking khi ngữ cảnh sắp đầy.",
+  "suggestedPrompts": [
+    "Kiểm tra các thay đổi mới từ các agent khác và cập nhật VERSION_LOG.md + PRODUCT_ROADMAP.md",
+    "Tổng hợp tiến độ hiện tại của các Phase so với PRD để rà soát Roadmap sản phẩm",
+    "Kiểm tra mức độ đầy ngữ cảnh của cuộc hội thoại hiện tại và tạo bản tóm tắt trước khi /compact"
+  ]
+}

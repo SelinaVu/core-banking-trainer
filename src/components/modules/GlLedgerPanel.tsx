@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, Printer, RefreshCw, ShieldAlert } from "lucide-react";
 import { formatMoney } from "@/lib/money";
+import { buildGlLedgerCsv, downloadTextFile } from "@/lib/export-utils";
 import { useWorkstation } from "@/components/workstation/WorkstationContext";
 
 interface GlEntryRow {
@@ -39,7 +40,7 @@ interface BalanceProof {
 }
 
 export function GlLedgerPanel() {
-  const { t, locale, refreshTick, triggerRefresh } = useWorkstation();
+  const { session, businessDate, t, locale, refreshTick, triggerRefresh } = useWorkstation();
   const [ledgerType, setLedgerType] = useState("ALL");
   const [showCoa, setShowCoa] = useState(false);
   const [entries, setEntries] = useState<GlEntryRow[]>([]);
@@ -67,9 +68,43 @@ export function GlLedgerPanel() {
     };
   }, [ledgerType, refreshTick]);
 
+  function handleExportGlCsv() {
+    const csv = buildGlLedgerCsv(entries);
+    downloadTextFile(
+      `TDTU_GL_${ledgerType}_${businessDate}.csv`,
+      csv,
+      "text/csv;charset=utf-8",
+    );
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Official A4 Print-Only GL Ledger Letterhead */}
+      <div className="print-only border-b-2 border-[#031634] pb-3">
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="font-display text-sm font-extrabold text-[#031634]">
+              NGÂN HÀNG TMCP MÔ PHỎNG TDTU (TDTU BANK)
+            </div>
+            <div className="text-xs font-semibold text-slate-700">
+              {session?.classroom.branchName} • Mã CN: {session?.classroom.branchCode}
+            </div>
+            <div className="font-mono text-[11px] text-slate-500">
+              Lớp: {session?.classroom.code} • Ngày COB: {businessDate}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="font-display text-base font-extrabold text-[#031634] uppercase">
+              SỔ CÁI KẾ TOÁN KÉP (GL)
+            </div>
+            <div className="font-mono text-[11px] text-slate-600">
+              GENERAL LEDGER REPORT • {ledgerType}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <div>
           <h1 className="text-base font-bold text-slate-900">
             {t("Sổ cái Kế toán kép Bất biến (General Ledger)", "Immutable Double-Entry General Ledger")}
@@ -80,7 +115,7 @@ export function GlLedgerPanel() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={ledgerType}
             onChange={(e) => setLedgerType(e.target.value)}
@@ -90,6 +125,24 @@ export function GlLedgerPanel() {
             <option value="ON_BALANCE">{t("Nội bảng (ON_BALANCE)", "ON_BALANCE")}</option>
             <option value="OFF_BALANCE">{t("Ngoại bảng (OFF_BALANCE)", "OFF_BALANCE")}</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#15489F] hover:text-[#15489F]"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            {t("In Sổ cái A4", "Print A4")}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportGlCsv}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#15489F] hover:text-[#15489F]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {t("Xuất CSV", "Export CSV")}
+          </button>
 
           <button
             type="button"
@@ -166,7 +219,7 @@ export function GlLedgerPanel() {
 
       {/* Chart of Accounts Drawer */}
       {showCoa && (
-        <div className="overflow-x-auto rounded-xl border border-sky-200 bg-white p-4 shadow-xs">
+        <div className="no-print overflow-x-auto rounded-xl border border-sky-200 bg-white p-4 shadow-xs">
           <div className="mb-2 text-xs font-bold text-sky-900 uppercase">
             {t("Danh mục 22 Tài khoản Sổ cái chuẩn SPEC 06", "Chart of Accounts (SPEC 06)")}
           </div>
@@ -268,6 +321,24 @@ export function GlLedgerPanel() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Print-Only GL Signature Footer */}
+      <div className="print-only print-break-avoid mt-6 border-t border-slate-300 pt-4 text-xs">
+        <div className="grid grid-cols-3 gap-6 text-center">
+          <div>
+            <div className="font-bold uppercase">Kế toán lập sổ</div>
+            <div className="mt-10 font-semibold">{session?.user.fullName}</div>
+          </div>
+          <div>
+            <div className="font-bold uppercase">Kiểm soát trưởng</div>
+            <div className="mt-10 font-semibold">(Ký, ghi rõ họ tên)</div>
+          </div>
+          <div>
+            <div className="font-bold uppercase">Giám đốc Chi nhánh</div>
+            <div className="mt-10 font-semibold">{session?.classroom.branchName}</div>
+          </div>
+        </div>
       </div>
     </div>
   );

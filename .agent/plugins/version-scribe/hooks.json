@@ -1,0 +1,20 @@
+{
+  "context-guard": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/context-guard.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "change-tracker": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/change-tracker.mjs",
+        "timeout": 8
+      }
+    ]
+  }
+}

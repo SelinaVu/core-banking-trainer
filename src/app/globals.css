@@ -1,22 +1,135 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-sans), "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-display), "Montserrat", sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-tdtu-navy-deep: #031634;
+  --color-tdtu-navy: #0e326f;
+  --color-tdtu-royal: #15489f;
+  --color-tdtu-royal-hover: #113b85;
+  --color-tdtu-crimson: #c5050c;
+  --color-tdtu-crimson-soft: #fef2f2;
+  --color-surface-canvas: #f7f7f7;
+  --color-surface-card: #ffffff;
+  --color-surface-muted: #f1f5f9;
+  --color-ink-primary: #212529;
+  --color-ink-secondary: #475569;
+}
+
 @layer base {
   :root {
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --tdtu-navy-deep: #031634;
+    --tdtu-navy: #0e326f;
+    --tdtu-royal: #15489f;
+    --tdtu-royal-hover: #113b85;
+    --tdtu-crimson: #c5050c;
+    --surface-canvas: #f7f7f7;
+    --surface-card: #ffffff;
+    --text-primary: #212529;
   }
 
   html,
   body {
     height: 100%;
-    background-color: #f1f5f9;
-    color: #0f172a;
-    font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 }
 
+.font-display {
+  font-family: var(--font-display), "Montserrat", sans-serif;
+}
+
 .font-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.font-swift {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: -0.01em;
+}
+
+.print-only {
+  display: none;
+}
+
+/* ============================================================================
+ * A4 Banking Print System (Statements, GL Ledger, Accounting Vouchers & SWIFT)
+ * ============================================================================ */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-unlock {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-voucher .workstation-shell-root {
+    display: none !important;
+  }
+
+  body.printing-voucher .printable-voucher-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  body.printing-voucher .printable-voucher-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr,
+  .print-break-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

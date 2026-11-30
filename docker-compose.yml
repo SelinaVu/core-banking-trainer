@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cbt_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cbt_password_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-core_banking_trainer}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cbt_user} -d ${POSTGRES_DB:-core_banking_trainer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        DB_PROVIDER: postgresql
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cbt_user}:${POSTGRES_PASSWORD:-cbt_password_2026}@db:5432/${POSTGRES_DB:-core_banking_trainer}?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:-change-this-to-a-strong-random-secret-key-2026}
+      NEXT_PUBLIC_APP_MODE: ${NEXT_PUBLIC_APP_MODE:-training}
+      NEXT_PUBLIC_DEFAULT_LOCALE: ${NEXT_PUBLIC_DEFAULT_LOCALE:-vi-en}
+      DEFAULT_BUSINESS_DATE: ${DEFAULT_BUSINESS_DATE:-2026-11-26}
+      KSV_L2_APPROVAL_LIMIT_VND: ${KSV_L2_APPROVAL_LIMIT_VND:-500000000}
+
+volumes:
+  pgdata:

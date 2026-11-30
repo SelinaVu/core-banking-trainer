@@ -193,4 +193,32 @@ describe("3-Tier Approval State Machine", () => {
       expect(dirReverse.shouldReverseGl).toBe(true);
     }
   });
+
+  it("blocks Director L3 from bypassing KSV L2 on PENDING_L2 while allowing Lecturer ADMIN full training control", () => {
+    const dirSkip = transitionTransaction({
+      currentStatus: "PENDING_L2",
+      currentVersion: 1,
+      creatorId: "u-teller",
+      amountVndEquivMinor: 100_000_000n,
+      ksvLimitVndMinor: KSV_LIMIT,
+      waiveCharges: false,
+      actor: { id: "u-dir", role: "DIRECTOR_L3" },
+      action: "APPROVE",
+      classroomMode: "training",
+    });
+    expect(dirSkip.ok).toBe(false);
+
+    const adminApprove = transitionTransaction({
+      currentStatus: "PENDING_L2",
+      currentVersion: 1,
+      creatorId: "u-admin",
+      amountVndEquivMinor: 800_000_000n,
+      ksvLimitVndMinor: KSV_LIMIT,
+      waiveCharges: true,
+      actor: { id: "u-admin", role: "ADMIN" },
+      action: "APPROVE",
+      classroomMode: "training",
+    });
+    expect(adminApprove.ok).toBe(true);
+  });
 });

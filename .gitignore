@@ -29,6 +29,7 @@ coverage/
 playwright-report/
 test-results/
 .vitest/
+qa-reports/
 
 # Logs & Runtime
 npm-debug.log*
@@ -49,3 +50,6 @@ Thumbs.db
 # TypeScript / Next generated
 *.tsbuildinfo
 next-env.d.ts
+
+# Agent Plugin Runtime State
+.agent/plugins/version-scribe/.state/

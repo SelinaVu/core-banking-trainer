@@ -6,6 +6,7 @@ import type { UserRole } from "@/types/banking";
 import { getScreenDef, type ScreenCode } from "./screen-registry";
 
 export type LocaleMode = "vi-en" | "en";
+export type LearningMode = "guided" | "exam";
 
 export interface DemoUserItem {
   id: string;
@@ -27,16 +28,47 @@ export interface QueueCounts {
   authorized: number;
 }
 
+export interface ActiveAttemptStep {
+  stepKey: string;
+  labelVi: string;
+  labelEn: string;
+  screenCode: string;
+  status: "COMPLETED" | "PENDING" | "MISSING";
+  matchedTxRef: string | null;
+}
+
+export interface ActiveAttemptSummary {
+  id: string;
+  scenarioId: string;
+  scenarioCode: string;
+  scenarioTitle: string;
+  scenarioModule: string;
+  scenarioPromptVi: string;
+  status: string;
+  revertCount: number;
+  transactionCount: number;
+  stepProgress: ActiveAttemptStep[];
+}
+
 interface WorkstationContextValue {
   loadingSession: boolean;
   session: SessionContext | null;
   demoUsers: DemoUserItem[];
   appMode: "training" | "exam";
+  learningMode: LearningMode;
+  setLearningMode: (mode: LearningMode) => void;
+  guidedDrawerOpen: boolean;
+  setGuidedDrawerOpen: (open: boolean) => void;
   locale: LocaleMode;
   setLocale: (loc: LocaleMode) => void;
   t: (vi: string, en: string) => string;
+  businessDate: string;
+  refreshSession: () => Promise<void>;
+  eodModalOpen: boolean;
+  setEodModalOpen: (open: boolean) => void;
   tabs: OpenTab[];
   activeTabId: string;
+  activeScreenCode: ScreenCode;
   openTab: (code: ScreenCode) => void;
   closeTab: (id: string) => void;
   setActiveTabId: (id: string) => void;
@@ -45,6 +77,7 @@ interface WorkstationContextValue {
   refreshTick: number;
   triggerRefresh: () => void;
   queueCounts: QueueCounts;
+  activeAttempt: ActiveAttemptSummary | null;
   login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   switchRole: (username: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -57,7 +90,10 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
   const [session, setSession] = useState<SessionContext | null>(null);
   const [demoUsers, setDemoUsers] = useState<DemoUserItem[]>([]);
   const [appMode, setAppMode] = useState<"training" | "exam">("training");
-  const [locale, setLocale] = useState<LocaleMode>("vi-en");
+  const [learningMode, setLearningModeState] = useState<LearningMode>("guided");
+  const [guidedDrawerOpen, setGuidedDrawerOpen] = useState(false);
+  const [locale, setLocaleState] = useState<LocaleMode>("vi-en");
+  const [eodModalOpen, setEodModalOpen] = useState(false);
   const [tabs, setTabs] = useState<OpenTab[]>([{ id: "tab-DASH", code: "DASH", pinned: true }]);
   const [activeTabId, setActiveTabId] = useState<string>("tab-DASH");
   const [fastpathOpen, setFastpathOpen] = useState(false);
@@ -68,6 +104,35 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
     reverted: 0,
     authorized: 0,
   });
+  const [activeAttempt, setActiveAttempt] = useState<ActiveAttemptSummary | null>(null);
+
+  const isExamLocked = appMode === "exam" || session?.classroom.mode === "exam";
+
+  const setLearningMode = useCallback(
+    (mode: LearningMode) => {
+      if (isExamLocked && mode !== "exam") {
+        return;
+      }
+      setLearningModeState(mode);
+      if (mode === "exam") {
+        setGuidedDrawerOpen(false);
+        setLocaleState("en");
+      } else {
+        setLocaleState("vi-en");
+      }
+    },
+    [isExamLocked],
+  );
+
+  const setLocale = useCallback(
+    (loc: LocaleMode) => {
+      if (isExamLocked && loc !== "en") {
+        return;
+      }
+      setLocaleState(loc);
+    },
+    [isExamLocked],
+  );
 
   const triggerRefresh = useCallback(() => {
     setRefreshTick((prev) => prev + 1);
@@ -79,7 +144,16 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
       const data = await res.json();
       setSession(data.session ?? null);
       setDemoUsers(data.demoUsers ?? []);
-      setAppMode(data.appMode === "exam" ? "exam" : "training");
+      const mode =
+        data.appMode === "exam" || data.session?.classroom?.mode === "exam"
+          ? "exam"
+          : "training";
+      setAppMode(mode);
+      if (mode === "exam") {
+        setLearningModeState("exam");
+        setLocaleState("en");
+        setGuidedDrawerOpen(false);
+      }
     } catch (err) {
       console.error("Failed to fetch session:", err);
     } finally {
@@ -91,9 +165,11 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
     void fetchSession();
   }, [fetchSession]);
 
-  // Keep sidebar queue badges updated whenever session or refreshTick changes
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setActiveAttempt(null);
+      return;
+    }
     let cancelled = false;
     fetch("/api/dashboard", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -108,6 +184,16 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
         }
       })
       .catch(() => {});
+
+    fetch("/api/attempts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled) {
+          setActiveAttempt(d?.activeAttempt ?? null);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -162,9 +248,10 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
       return { ok: false, error: data.error ?? "Đăng nhập thất bại." };
     }
     setSession(data.session);
+    await fetchSession();
     setRefreshTick((prev) => prev + 1);
     return { ok: true };
-  }, []);
+  }, [fetchSession]);
 
   const switchRole = useCallback(async (username: string) => {
     const res = await fetch("/api/auth/session", {
@@ -182,14 +269,22 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
   const logout = useCallback(async () => {
     await fetch("/api/auth/session", { method: "DELETE" });
     setSession(null);
+    setGuidedDrawerOpen(false);
     setTabs([{ id: "tab-DASH", code: "DASH", pinned: true }]);
     setActiveTabId("tab-DASH");
   }, []);
 
-  const t = useCallback(
-    (vi: string, en: string) => (locale === "en" ? en : vi),
-    [locale],
-  );
+  const refreshSession = useCallback(async () => {
+    await fetchSession();
+    setRefreshTick((prev) => prev + 1);
+  }, [fetchSession]);
+
+  const t = useCallback((vi: string, en: string) => (locale === "en" ? en : vi), [locale]);
+
+  const activeScreenCode =
+    tabs.find((tab) => tab.id === activeTabId)?.code ?? "DASH";
+
+  const businessDate = session?.classroom.businessDate ?? "2026-11-26";
 
   return (
     <WorkstationContext.Provider
@@ -198,11 +293,20 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
         session,
         demoUsers,
         appMode,
+        learningMode,
+        setLearningMode,
+        guidedDrawerOpen,
+        setGuidedDrawerOpen,
         locale,
         setLocale,
         t,
+        businessDate,
+        refreshSession,
+        eodModalOpen,
+        setEodModalOpen,
         tabs,
         activeTabId,
+        activeScreenCode,
         openTab,
         closeTab,
         setActiveTabId,
@@ -211,6 +315,7 @@ export function WorkstationProvider({ children }: { children: React.ReactNode })
         refreshTick,
         triggerRefresh,
         queueCounts,
+        activeAttempt,
         login,
         switchRole,
         logout,

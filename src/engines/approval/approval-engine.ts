@@ -6,6 +6,8 @@ export interface EscalationCheckInput {
   waiveCharges: boolean;
   isReversal?: boolean;
   isCreditException?: boolean;
+  provPercent?: number;
+  lcLoanPrincipalVndMinor?: bigint;
 }
 
 export interface EscalationResult {
@@ -19,6 +21,16 @@ export function evaluateEscalation(input: EscalationCheckInput): EscalationResul
   if (input.amountVndEquivMinor > input.ksvLimitVndMinor) {
     reasons.push(
       `OVER_KSV_LIMIT: Giá trị quy đổi (${input.amountVndEquivMinor.toString()} VND) vượt hạn mức KSV L2 (${input.ksvLimitVndMinor.toString()} VND)`,
+    );
+  }
+  if (
+    input.provPercent !== undefined &&
+    input.provPercent < 100 &&
+    input.lcLoanPrincipalVndMinor !== undefined &&
+    input.lcLoanPrincipalVndMinor > input.ksvLimitVndMinor
+  ) {
+    reasons.push(
+      `LC_CREDIT_RISK: L/C ký quỹ ${input.provPercent}% (< 100%) phát sinh phần tài trợ tín dụng (${input.lcLoanPrincipalVndMinor.toString()} VND) vượt hạn mức KSV L2`,
     );
   }
   if (input.waiveCharges) {
@@ -46,6 +58,8 @@ export interface TransitionInput {
   ksvLimitVndMinor: bigint;
   waiveCharges: boolean;
   isCreditException?: boolean;
+  provPercent?: number;
+  lcLoanPrincipalVndMinor?: bigint;
   actor: {
     id: string;
     role: UserRole;
@@ -102,6 +116,8 @@ export function transitionTransaction(input: TransitionInput): TransitionResult 
     waiveCharges: input.waiveCharges,
     isReversal: action === "REVERSE",
     isCreditException: input.isCreditException,
+    provPercent: input.provPercent,
+    lcLoanPrincipalVndMinor: input.lcLoanPrincipalVndMinor,
   });
 
   // 1. SUBMIT / RESUBMIT (Teller L1 or Admin)
@@ -132,7 +148,7 @@ export function transitionTransaction(input: TransitionInput): TransitionResult 
     };
   }
 
-  // 2. APPROVE (KSV L2 or Director L3)
+  // 2. APPROVE (KSV L2, Director L3, or Lecturer ADMIN)
   if (action === "APPROVE") {
     if (actor.role === "KSV_L2") {
       if (currentStatus !== "PENDING_L2") {
@@ -142,11 +158,11 @@ export function transitionTransaction(input: TransitionInput): TransitionResult 
           message: `KSV (L2) chỉ duyệt được giao dịch ở trạng thái PENDING_L2 (hiện tại: ${currentStatus}).`,
         };
       }
-      if (classroomMode === "exam" && actor.id === creatorId) {
+      if (actor.id === creatorId) {
         return {
           ok: false,
           code: "SEGREGATION_OF_DUTIES_VIOLATION",
-          message: "Vi phạm kiểm soát chéo: Người tạo giao dịch không được tự phê duyệt trong chế độ thi.",
+          message: "Vi phạm kiểm soát chéo (Maker ≠ Checker): Người khởi tạo không được tự phê duyệt giao dịch của chính mình.",
         };
       }
       if (escalation.requiresDirector) {
@@ -173,19 +189,19 @@ export function transitionTransaction(input: TransitionInput): TransitionResult 
       };
     }
 
-    if (actor.role === "DIRECTOR_L3" || actor.role === "ADMIN") {
-      if (currentStatus !== "PENDING_L3" && currentStatus !== "PENDING_L2") {
+    if (actor.role === "DIRECTOR_L3") {
+      if (currentStatus !== "PENDING_L3") {
         return {
           ok: false,
           code: "INVALID_STATE_TRANSITION",
-          message: `Giám đốc CN (L3) chỉ phê duyệt giao dịch đang chờ duyệt (hiện tại: ${currentStatus}).`,
+          message: `Giám đốc CN (L3) chỉ phê duyệt giao dịch đã qua kiểm soát KSV L2 ở trạng thái PENDING_L3 (hiện tại: ${currentStatus}).`,
         };
       }
-      if (classroomMode === "exam" && (actor.id === creatorId || actor.id === checkerId)) {
+      if (actor.id === creatorId || (checkerId && actor.id === checkerId)) {
         return {
           ok: false,
           code: "SEGREGATION_OF_DUTIES_VIOLATION",
-          message: "Vi phạm kiểm soát chéo: Giám đốc phê duyệt không được trùng Maker/Checker trong chế độ thi.",
+          message: "Vi phạm kiểm soát chéo: Giám đốc phê duyệt (L3) không được trùng Maker (L1) hoặc Checker (L2).",
         };
       }
       return {
@@ -196,6 +212,35 @@ export function transitionTransaction(input: TransitionInput): TransitionResult 
         shouldPostGl: true,
         shouldReverseGl: false,
         escalationReasons: escalation.reasons,
+        setDirectorId: actor.id,
+      };
+    }
+
+    // Lecturer / ADMIN super-role: allowed to perform full classroom operations in training mode
+    if (actor.role === "ADMIN") {
+      if (currentStatus !== "PENDING_L3" && currentStatus !== "PENDING_L2") {
+        return {
+          ok: false,
+          code: "INVALID_STATE_TRANSITION",
+          message: `Chỉ phê duyệt được giao dịch đang chờ duyệt (hiện tại: ${currentStatus}).`,
+        };
+      }
+      if (classroomMode === "exam" && (actor.id === creatorId || actor.id === checkerId)) {
+        return {
+          ok: false,
+          code: "SEGREGATION_OF_DUTIES_VIOLATION",
+          message: "Vi phạm kiểm soát chéo trong chế độ thi (exam).",
+        };
+      }
+      return {
+        ok: true,
+        nextStatus: "AUTHORIZED",
+        nextVersion: currentVersion,
+        reviewAction: "AUTHORIZE",
+        shouldPostGl: true,
+        shouldReverseGl: false,
+        escalationReasons: escalation.reasons,
+        setCheckerId: currentStatus === "PENDING_L2" ? actor.id : undefined,
         setDirectorId: actor.id,
       };
     }

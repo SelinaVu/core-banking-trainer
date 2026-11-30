@@ -4,7 +4,20 @@ import { prisma } from "./db";
 import type { UserRole } from "@/types/banking";
 
 export const SESSION_COOKIE_NAME = "cbt_session";
-const SESSION_SECRET = process.env.SESSION_SECRET ?? "core-banking-trainer-dev-secret-2026";
+const DEV_FALLBACK_SESSION_SECRET = "core-banking-trainer-dev-secret-2026";
+
+export function getSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET environment variable must be set (minimum 16 characters) in production.",
+    );
+  }
+  return configured || DEV_FALLBACK_SESSION_SECRET;
+}
 
 export function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(`cbt_salt_v1:${password}`).digest("hex");
@@ -16,7 +29,7 @@ export function verifyPassword(password: string, hash: string): boolean {
 
 export function signSessionToken(userId: string): string {
   const sig = crypto
-    .createHmac("sha256", SESSION_SECRET)
+    .createHmac("sha256", getSessionSecret())
     .update(userId)
     .digest("hex")
     .slice(0, 32);

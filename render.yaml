@@ -1,0 +1,30 @@
+databases:
+  - name: core-banking-trainer-db
+    databaseName: core_banking_trainer
+    user: cbt_user
+    plan: free
+
+services:
+  - type: web
+    name: core-banking-trainer
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: core-banking-trainer-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NEXT_PUBLIC_APP_MODE
+        value: training
+      - key: NEXT_PUBLIC_DEFAULT_LOCALE
+        value: vi-en
+      - key: DEFAULT_BUSINESS_DATE
+        value: "2026-11-26"
+      - key: KSV_L2_APPROVAL_LIMIT_VND
+        value: "500000000"

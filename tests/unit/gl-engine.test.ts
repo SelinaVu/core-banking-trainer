@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCashDepositEntries,
+  buildImportLcIssueEntries,
   buildInternalTransferEntries,
   buildReversalEntries,
   computeAccountBalanceDelta,
@@ -175,5 +176,81 @@ describe("GL Double-Entry Engine", () => {
     };
     expect(computeAccountBalanceDelta(creditCasa, "CASA")).toBe(100n);
     expect(computeAccountBalanceDelta(creditNostro, "NOSTRO")).toBe(-100n);
+  });
+
+  it("builds balanced On-Balance (4211/4271/4881/7119/4531) and Off-Balance (DR 9211 / CR 9999) entries for Import L/C", () => {
+    const entries = buildImportLcIssueEntries({
+      lcRef: "TF-26330-00003",
+      currency: "USD",
+      offBalanceCommitmentMinor: 126_000_00n,
+      collectMarginOnIssue: true,
+      marginAmountMinor: 12_000_00n,
+      debitCasaAccountId: "casa-usd",
+      debitCasaAccountLabel: "101-USD-20000012",
+      tfDepositAccountId: "tf-usd",
+      tfDepositAccountLabel: "205-USD-20000013",
+      waiveCharges: false,
+      amortCharges: true,
+      chargeCurrency: "USD",
+      chargeAccountId: "casa-usd",
+      chargeAccountLabel: "101-USD-20000012",
+      openChargeMinor: 180_00n,
+      cableChargeMinor: 30_00n,
+      valueDate: "2026-11-26",
+      applicantName: "MINH PHAT IMEX",
+    });
+
+    const validation = validateGlEntries(entries);
+    expect(validation.valid).toBe(true);
+    expect(validation.summaries).toHaveLength(2);
+
+    const onSummary = validation.summaries.find((s) => s.ledgerType === "ON_BALANCE");
+    const offSummary = validation.summaries.find((s) => s.ledgerType === "OFF_BALANCE");
+
+    // Margin 12,000 + Open 180 + Cable 30 + VAT 21 = 12,231.00 USD
+    expect(onSummary?.totalDebitMinor).toBe(12_231_00n);
+    expect(onSummary?.totalCreditMinor).toBe(12_231_00n);
+    // Off-balance commitment = 126,000.00 USD (DR 9211 / CR 9999)
+    expect(offSummary?.totalDebitMinor).toBe(126_000_00n);
+    expect(offSummary?.totalCreditMinor).toBe(126_000_00n);
+    expect(entries.some((e) => e.ledgerType === "OFF_BALANCE" && e.side === "DEBIT" && e.glCode === "9211")).toBe(true);
+    expect(entries.some((e) => e.ledgerType === "ON_BALANCE" && e.side === "CREDIT" && e.glCode === "4881")).toBe(true);
+    expect(entries.some((e) => e.ledgerType === "ON_BALANCE" && e.side === "CREDIT" && e.glCode === "7119")).toBe(true);
+    expect(entries.some((e) => e.ledgerType === "ON_BALANCE" && e.side === "CREDIT" && e.glCode === "4531")).toBe(true);
+
+    // Reversal must net both CASA & TF_DEPOSIT deltas to 0
+    const reversed = buildReversalEntries(entries, "2026-11-26", "CANCELLED");
+    expect(validateGlEntries(reversed).valid).toBe(true);
+    const netCasa = [...entries, ...reversed]
+      .filter((e) => e.accountId === "casa-usd")
+      .reduce((sum, e) => sum + computeAccountBalanceDelta(e, "CASA"), 0n);
+    expect(netCasa).toBe(0n);
+  });
+
+  it("rejects customer sub-ledger entries (4211/4271) when accountId is null instead of silently omitting lines", () => {
+    const entries = buildImportLcIssueEntries({
+      lcRef: "TF-26330-00009",
+      currency: "USD",
+      offBalanceCommitmentMinor: 100_000_00n,
+      collectMarginOnIssue: true,
+      marginAmountMinor: 10_000_00n,
+      debitCasaAccountId: null,
+      debitCasaAccountLabel: "",
+      tfDepositAccountId: null,
+      tfDepositAccountLabel: "",
+      waiveCharges: false,
+      amortCharges: true,
+      chargeCurrency: "USD",
+      chargeAccountId: null,
+      chargeAccountLabel: "",
+      openChargeMinor: 150_00n,
+      cableChargeMinor: 30_00n,
+      valueDate: "2026-11-26",
+      applicantName: "MINH PHAT IMEX",
+    });
+    expect(entries.some((e) => e.glCode === "4271")).toBe(true);
+    const check = validateGlEntries(entries);
+    expect(check.valid).toBe(false);
+    expect(check.errors.some((e) => e.code === "MISSING_ACCOUNT_BINDING")).toBe(true);
   });
 });

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QA Report",
+  "type": "object",
+  "required": ["runId", "timestamp", "scope", "gitSha", "phaseGate", "layers", "bugs"],
+  "properties": {
+    "runId": { "type": "string" },
+    "timestamp": { "type": "string" },
+    "scope": { "type": "string" },
+    "gitSha": { "type": "string" },
+    "workingTreeDirty": { "type": "boolean" },
+    "phaseGate": { "enum": ["PASS", "FAIL"] },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "status"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "status": { "enum": ["PASS", "FAIL", "WARN", "SKIPPED"] },
+          "notes": { "type": "string" },
+          "log": { "type": "string" }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "CRITICAL": { "type": "integer" },
+        "HIGH": { "type": "integer" },
+        "MEDIUM": { "type": "integer" },
+        "LOW": { "type": "integer" },
+        "NEEDS_CONFIRMATION": { "type": "integer" }
+      }
+    },
+    "bugs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "severity", "layer", "status", "location", "expected", "actual", "evidence", "suggestedFix"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^BUG-\\d{3}$" },
+          "title": { "type": "string" },
+          "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+          "layer": { "type": "integer" },
+          "status": { "enum": ["NEW", "STILL_OPEN", "FIXED"] },
+          "location": { "type": "string" },
+          "specRef": { "type": "string" },
+          "reproduce": { "type": "string" },
+          "expected": { "type": "string" },
+          "actual": { "type": "string" },
+          "evidence": { "type": "string" },
+          "rootCause": { "type": "string" },
+          "suggestedFix": { "type": "string" }
+        }
+      }
+    },
+    "needsConfirmation": {
+      "type": "array",
+      "items": { "type": "object", "properties": { "id": { "type": "string" }, "question": { "type": "string" }, "location": { "type": "string" } } }
+    }
+  }
+}
